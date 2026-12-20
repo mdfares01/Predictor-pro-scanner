@@ -67,7 +67,8 @@ function protectAnalyze(req: Request, res: Response, next: () => void) {
 // --- Backup AI providers (used only when every Gemini model failed) ---
 // Enabled by server environment variables; nothing is called if the keys are not set:
 //   ANTHROPIC_API_KEY (+ optional ANTHROPIC_MODEL, default claude-haiku-5-5)
-//   OPENAI_API_KEY + OPENAI_MODEL (model name must be set by you)
+//   OPENROUTER_API_KEY (FREE: default model openrouter/free; optional OPENROUTER_MODEL)
+//   OPENAI_API_KEY + OPENAI_MODEL (+ optional OPENAI_BASE_URL for other OpenAI-style APIs)
 const JSON_REPLY_INSTRUCTION = `
 Reply with ONLY one JSON object (no markdown) with exactly these keys:
 signal ("UP" | "DOWN" | "NO_TRADE"), confidence (integer 50-78), pair (string), timeframe (string),
@@ -140,19 +141,20 @@ function getBackupProviders(): BackupProvider[] {
     });
   }
 
-  const openaiKey = process.env.OPENAI_API_KEY;
-  const openaiModel = process.env.OPENAI_MODEL;
-  if (openaiKey && openaiModel) {
+  // Any OpenAI-style chat-completions API. jsonMode is only sent to OpenAI itself,
+  // because many free OpenRouter models reject response_format (we parse the JSON from the text anyway).
+  const addOpenAICompatible = (name: string, baseUrl: string, key: string, model: string, jsonMode: boolean) => {
     providers.push({
-      name: `openai:${openaiModel}`,
+      name: `${name}:${model}`,
       run: async (base64, prompt) => {
-        const r = await fetch('https://api.openai.com/v1/chat/completions', {
+        const r = await fetch(`${baseUrl.replace(/\/+$/, '')}/chat/completions`, {
           method: 'POST',
-          signal: AbortSignal.timeout(25000),
-          headers: { 'content-type': 'application/json', authorization: `Bearer ${openaiKey}` },
+          signal: AbortSignal.timeout(30000),
+          headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
           body: JSON.stringify({
-            model: openaiModel,
-            response_format: { type: 'json_object' },
+            model,
+            max_tokens: 1500,
+            ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
             messages: [
               {
                 role: 'user',
@@ -164,13 +166,28 @@ function getBackupProviders(): BackupProvider[] {
             ],
           }),
         });
-        if (!r.ok) throw new Error(`OpenAI HTTP ${r.status}`);
+        if (!r.ok) throw new Error(`${name} HTTP ${r.status}`);
         const data: any = await r.json();
         return extractJson(String(data?.choices?.[0]?.message?.content || ''));
       },
     });
+  };
+
+  const openrouterKey = process.env.OPENROUTER_API_KEY;
+  if (openrouterKey) {
+    // "openrouter/free" is a free router that picks a free model able to read images.
+    addOpenAICompatible('openrouter', 'https://openrouter.ai/api/v1', openrouterKey, process.env.OPENROUTER_MODEL || 'openrouter/free', false);
   }
-  return providers;
+
+  const openaiKey = process.env.OPENAI_API_KEY;
+  const openaiModel = process.env.OPENAI_MODEL;
+  if (openaiKey && openaiModel) {
+    const base = process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1';
+    addOpenAICompatible('openai', base, openaiKey, openaiModel, base.includes('api.openai.com'));
+  }
+  // Free providers first, paid ones last
+  const rank = (n: string) => (n.startsWith('openrouter') ? 0 : n.startsWith('anthropic') ? 1 : 2);
+  return providers.sort((a, b) => rank(a.name) - rank(b.name));
 }
 
 // 1. Health check endpoint: GET /api/health
