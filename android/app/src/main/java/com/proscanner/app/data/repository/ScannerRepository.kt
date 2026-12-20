@@ -36,6 +36,9 @@ class ScannerRepository(
     private val _backendStatusDetail = MutableStateFlow<String?>(apiService.validateConfigurationError())
     val backendStatusDetail: StateFlow<String?> = _backendStatusDetail.asStateFlow()
 
+    private val _isCaptureActive = MutableStateFlow(false)
+    val isCaptureActive: StateFlow<Boolean> = _isCaptureActive.asStateFlow()
+
     @Synchronized
     fun initPersistence(context: Context) {
         if (prefs == null) {
@@ -63,6 +66,10 @@ class ScannerRepository(
     }
 
     fun isBackendConfigured(): Boolean = apiService.isConfigured()
+
+    fun setCaptureActive(active: Boolean) {
+        _isCaptureActive.value = active
+    }
 
     suspend fun analyzeChartScreenshot(base64Image: String, language: String = "en"): Result<ScanResult> {
         val configError = apiService.validateConfigurationError()

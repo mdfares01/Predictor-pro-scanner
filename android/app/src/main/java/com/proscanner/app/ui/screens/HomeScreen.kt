@@ -65,14 +65,14 @@ import java.util.Locale
 @Composable
 fun HomeScreen(
     isOverlayGranted: Boolean,
-    isCaptureGranted: Boolean,
+    isCaptureActive: Boolean,
     isBackendOnline: Boolean,
     isBackendConfigured: Boolean = false,
     backendStatusDetail: String? = null,
     recentScans: List<ScanResult>,
     onStartScannerClick: () -> Unit,
     onRequestOverlayClick: () -> Unit,
-    onRequestCaptureClick: () -> Unit,
+    onCaptureStatusClick: () -> Unit,
     onNavigateSettings: () -> Unit,
     onNavigateHistory: () -> Unit,
     onBackendCardClick: () -> Unit = onNavigateSettings
@@ -249,15 +249,17 @@ fun HomeScreen(
                             .background(Color(0xFF172026))
                     )
 
-                    // Screen Capture Row
+                    // Screen Capture Row (per-session MediaProjection status)
                     PermissionRowItem(
                         icon = Icons.Default.Screenshot,
                         title = stringResource(R.string.screen_capture),
                         subtitle = stringResource(R.string.screen_capture_desc),
-                        isGranted = isCaptureGranted,
-                        grantedText = stringResource(R.string.granted),
-                        notGrantedText = stringResource(R.string.not_granted),
-                        onClick = onRequestCaptureClick
+                        isGranted = isCaptureActive,
+                        grantedText = stringResource(R.string.capture_active),
+                        notGrantedText = stringResource(R.string.capture_per_session),
+                        inactiveBadgeBgColor = Color(0xFF18242C),
+                        inactiveBadgeTextColor = TextSecondary,
+                        onClick = onCaptureStatusClick
                     )
                 }
             }
@@ -360,6 +362,8 @@ fun PermissionRowItem(
     isGranted: Boolean,
     grantedText: String,
     notGrantedText: String,
+    inactiveBadgeBgColor: Color = Color(0xFF281C1C),
+    inactiveBadgeTextColor: Color = SignalDown,
     onClick: () -> Unit
 ) {
     Row(
@@ -410,13 +414,13 @@ fun PermissionRowItem(
                 modifier = Modifier
                     .clip(RoundedCornerShape(12.dp))
                     .background(
-                        if (isGranted) Color(0xFF0F261E) else Color(0xFF281C1C)
+                        if (isGranted) Color(0xFF0F261E) else inactiveBadgeBgColor
                     )
                     .padding(horizontal = 8.dp, vertical = 3.dp)
             ) {
                 Text(
                     text = if (isGranted) grantedText else notGrantedText,
-                    color = if (isGranted) NeonGreen else SignalDown,
+                    color = if (isGranted) NeonGreen else inactiveBadgeTextColor,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold
                 )

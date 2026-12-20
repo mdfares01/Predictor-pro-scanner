@@ -17,6 +17,7 @@ import android.util.Base64
 import android.util.DisplayMetrics
 import android.util.Log
 import android.view.WindowManager
+import com.proscanner.app.data.repository.ScannerRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -24,7 +25,12 @@ import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
 
-class ScreenCaptureManager(private val context: Context) {
+class ScreenCaptureManager(
+    private val context: Context,
+    private val onCaptureActiveChanged: (Boolean) -> Unit = { active ->
+        ScannerRepository.shared.setCaptureActive(active)
+    }
+) {
 
     companion object {
         private const val TAG = "ScreenCaptureManager"
@@ -57,6 +63,7 @@ class ScreenCaptureManager(private val context: Context) {
     }
 
     suspend fun captureScreenBase64(resultCode: Int, data: Intent): Result<String> = withContext(Dispatchers.IO) {
+        onCaptureActiveChanged(false)
         updateScreenDimensions()
         val projectionManager =
             context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as? MediaProjectionManager
@@ -85,6 +92,7 @@ class ScreenCaptureManager(private val context: Context) {
             projectionCallback = object : MediaProjection.Callback() {
                 override fun onStop() {
                     projectionStopped.set(true)
+                    onCaptureActiveChanged(false)
                     Log.i(TAG, "[ScreenCapture] MediaProjection session stopped by system or callback")
                 }
             }
@@ -109,9 +117,13 @@ class ScreenCaptureManager(private val context: Context) {
                 null
             )
             if (virtualDisplay == null) {
+                onCaptureActiveChanged(false)
                 return@withContext Result.failure(IllegalStateException("Failed to create VirtualDisplay for screen capture."))
             }
-            Log.i(TAG, "[ScreenCapture] VirtualDisplay created successfully")
+            if (!projectionStopped.get()) {
+                onCaptureActiveChanged(true)
+            }
+            Log.i(TAG, "[ScreenCapture] VirtualDisplay created successfully; Capture Active")
 
             // Short frame render pause for surface buffer swap
             delay(280)
@@ -203,6 +215,8 @@ class ScreenCaptureManager(private val context: Context) {
                 Log.d(TAG, "[ScreenCapture] MediaProjection stopped and callback unregistered")
             } catch (e: Exception) {
                 Log.w(TAG, "[ScreenCapture] Error stopping mediaProjection: ${e.message}")
+            } finally {
+                onCaptureActiveChanged(false)
             }
         }
     }

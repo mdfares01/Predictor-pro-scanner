@@ -109,8 +109,11 @@ class FloatingScannerService : Service(), LifecycleOwner, SavedStateRegistryOwne
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
 
         repository.initPersistence(applicationContext)
+        repository.setCaptureActive(false)
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        screenCaptureManager = ScreenCaptureManager(this)
+        screenCaptureManager = ScreenCaptureManager(this) { active ->
+            repository.setCaptureActive(active)
+        }
 
         setupOverlayParams()
     }
@@ -147,6 +150,7 @@ class FloatingScannerService : Service(), LifecycleOwner, SavedStateRegistryOwne
                         executeScreenScan(resultCode, data)
                     } else {
                         Log.e(TAG, "[MediaProjection-FGS] FGS promotion failed. Keeping overlay active without crashing.")
+                        repository.setCaptureActive(false)
                         isScanning = false
                         errorMessage = getString(R.string.error_fgs_start_failed)
                         // Revert back to overlay mode safely without stopping service
@@ -154,6 +158,7 @@ class FloatingScannerService : Service(), LifecycleOwner, SavedStateRegistryOwne
                     }
                 } else {
                     Log.e(TAG, "[MediaProjection-FGS] Received invalid capture permission data: resultCode=$resultCode")
+                    repository.setCaptureActive(false)
                     isScanning = false
                     errorMessage = "Screen capture permission was denied or invalid. No screenshot was captured."
                     if (!isForegroundStarted) {
@@ -163,6 +168,7 @@ class FloatingScannerService : Service(), LifecycleOwner, SavedStateRegistryOwne
             }
             ACTION_CAPTURE_CANCELLED -> {
                 Log.d(TAG, "[MediaProjection-FGS] Screen capture was cancelled by user.")
+                repository.setCaptureActive(false)
                 isScanning = false
                 errorMessage = intent.getStringExtra(EXTRA_ERROR_MESSAGE)
                     ?: getString(R.string.error_capture_cancelled)
@@ -172,6 +178,7 @@ class FloatingScannerService : Service(), LifecycleOwner, SavedStateRegistryOwne
             }
             ACTION_CAPTURE_FAILED -> {
                 Log.e(TAG, "[MediaProjection-FGS] Screen capture consent failed: ${intent.getStringExtra(EXTRA_ERROR_MESSAGE)}")
+                repository.setCaptureActive(false)
                 isScanning = false
                 errorMessage = intent.getStringExtra(EXTRA_ERROR_MESSAGE)
                     ?: "Screen capture could not be started. Please try again."
@@ -699,6 +706,7 @@ class FloatingScannerService : Service(), LifecycleOwner, SavedStateRegistryOwne
                 startForegroundSafely(isCapturing = false)
             } finally {
                 isScanning = false
+                repository.setCaptureActive(false)
             }
         }
     }
@@ -707,6 +715,7 @@ class FloatingScannerService : Service(), LifecycleOwner, SavedStateRegistryOwne
         scanJob?.cancel()
         scanJob = null
         isScanning = false
+        repository.setCaptureActive(false)
         try {
             startForegroundSafely(isCapturing = false)
         } catch (e: Exception) {
@@ -746,6 +755,7 @@ class FloatingScannerService : Service(), LifecycleOwner, SavedStateRegistryOwne
     override fun onDestroy() {
         super.onDestroy()
         Log.d(TAG, "Destroying FloatingScannerService...")
+        repository.setCaptureActive(false)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)

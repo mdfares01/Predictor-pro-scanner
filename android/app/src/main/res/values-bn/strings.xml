@@ -14,9 +14,12 @@
     <string name="floating_button">ফ্লোটিং বোতাম</string>
     <string name="floating_button_desc">অন্য অ্যাপের উপরে প্রো বাটন চালু করুন</string>
     <string name="screen_capture">স্ক্রিন ক্যাপচার</string>
-    <string name="screen_capture_desc">চার্ট বিশ্লেষণের জন্য স্ক্রিন ক্যাপচারের অনুমতি দিন</string>
+    <string name="screen_capture_desc">প্রতিটি স্ক্যানের জন্য নতুন অনুমতি প্রয়োজন</string>
     <string name="active">সক্রিয়</string>
     <string name="not_active">নিষ্ক্রিয়</string>
+    <string name="capture_active">ক্যাপচার সক্রিয়</string>
+    <string name="capture_per_session">সেশন-ভিত্তিক অনুমতি</string>
+    <string name="screen_capture_session_info">অ্যান্ড্রয়েডের নিয়মানুযায়ী ফ্লোটিং প্যানেল থেকে প্রতিটি নতুন স্ক্যানের জন্য স্ক্রিন ক্যাপচার অনুমতি চাওয়া হয়।</string>
     <string name="granted">অনুমোদিত</string>
     <string name="not_granted">অনুমতি নেই</string>
     <string name="start_scanner">স্ক্যানার চালু করুন</string>
@@ -35,7 +38,7 @@
     <string name="perm_overlay_title">অন্যান্য অ্যাপের উপরে দেখান</string>
     <string name="perm_overlay_desc">ফ্লোটিং বাটনটির জন্য প্রয়োজনীয়</string>
     <string name="perm_capture_title">স্ক্রিন ক্যাপচার</string>
-    <string name="perm_capture_desc">চার্ট বিশ্লেষণের জন্য আবশ্যক</string>
+    <string name="perm_capture_desc">প্রতি স্ক্যান সেশনে অনুরোধ করা হয়; সংরক্ষণ করা হয় না</string>
     <string name="grant">অনুমতি দিন</string>
     <string name="ai_backend_section">এআই ও ব্যাকএন্ড</string>
     <string name="gemini_connection">জেমিনি এআই সংযোগ</string>

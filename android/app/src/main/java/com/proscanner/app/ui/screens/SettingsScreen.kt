@@ -75,7 +75,7 @@ import androidx.compose.material3.TextButton
 @Composable
 fun SettingsScreen(
     isOverlayGranted: Boolean,
-    isCaptureGranted: Boolean,
+    isCaptureActive: Boolean,
     isBackendConnected: Boolean,
     isBackendConfigured: Boolean = false,
     backendStatusDetail: String? = null,
@@ -84,7 +84,7 @@ fun SettingsScreen(
     onUpdateBackendUrl: (String) -> Unit = {},
     onRefreshBackendStatus: () -> Unit = {},
     onGrantOverlay: () -> Unit,
-    onGrantCapture: () -> Unit,
+    onCaptureStatusClick: () -> Unit,
     onToggleLanguage: () -> Unit,
     onNavigateBack: () -> Unit
 ) {
@@ -178,13 +178,13 @@ fun SettingsScreen(
                             .background(Color(0xFF172026))
                     )
 
-                    // Screen capture
-                    SettingsPermissionRow(
+                    // Screen capture (live session indicator, per-session consent)
+                    SettingsCaptureStatusRow(
                         icon = Icons.Default.Screenshot,
                         title = stringResource(R.string.perm_capture_title),
                         description = stringResource(R.string.perm_capture_desc),
-                        isGranted = isCaptureGranted,
-                        onGrant = onGrantCapture
+                        isCaptureActive = isCaptureActive,
+                        onClick = onCaptureStatusClick
                     )
                 }
             }
@@ -708,6 +708,70 @@ fun SettingsPermissionRow(
                     fontWeight = FontWeight.Bold
                 )
             }
+        }
+    }
+}
+
+@Composable
+fun SettingsCaptureStatusRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    description: String,
+    isCaptureActive: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 8.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = NeonGreen,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column {
+                Text(
+                    text = title,
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
+                Text(
+                    text = description,
+                    color = TextSecondary,
+                    fontSize = 11.sp
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (isCaptureActive) Color(0xFF0E3023) else Color(0xFF18242C))
+                .padding(horizontal = 10.dp, vertical = 4.dp)
+        ) {
+            Text(
+                text = if (isCaptureActive) {
+                    stringResource(R.string.capture_active)
+                } else {
+                    stringResource(R.string.capture_per_session)
+                },
+                color = if (isCaptureActive) NeonGreen else TextSecondary,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold
+            )
         }
     }
 }

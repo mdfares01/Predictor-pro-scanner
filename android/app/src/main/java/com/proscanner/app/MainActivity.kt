@@ -1,11 +1,9 @@
 package com.proscanner.app
 
 import android.Manifest
-import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -85,7 +83,7 @@ fun MainAppNavHost(
     val context = LocalContext.current
 
     val isOverlayGranted by viewModel.isOverlayGranted.collectAsState()
-    val isCaptureGranted by viewModel.isCaptureGranted.collectAsState()
+    val isCaptureActive by viewModel.isCaptureActive.collectAsState()
     val isBackendOnline by viewModel.isBackendConnected.collectAsState()
     val isBackendConfigured by viewModel.isBackendConfigured.collectAsState()
     val backendStatusDetail by viewModel.backendStatusDetail.collectAsState()
@@ -124,20 +122,7 @@ fun MainAppNavHost(
         }
     }
 
-    // Activity Result Launcher for MediaProjection Screen Capture (optional test/pre-grant)
-    val mediaProjectionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
-            viewModel.setCaptureGranted(true)
-            Toast.makeText(context, "Screen capture permission granted", Toast.LENGTH_SHORT).show()
-        } else {
-            viewModel.setCaptureGranted(false)
-            Toast.makeText(context, context.getString(R.string.error_capture_cancelled), Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    // Overlay Permission launcher
+    // Overlay Permission launcher (persistent system permission)
     val overlayPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) {
@@ -162,12 +147,12 @@ fun MainAppNavHost(
         }
     }
 
-    fun requestScreenCaptureConsent() {
-        val projectionManager =
-            context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as? MediaProjectionManager
-        if (projectionManager != null) {
-            mediaProjectionLauncher.launch(projectionManager.createScreenCaptureIntent())
-        }
+    fun showScreenCaptureSessionInfo() {
+        Toast.makeText(
+            context,
+            context.getString(R.string.screen_capture_session_info),
+            Toast.LENGTH_LONG
+        ).show()
     }
 
     fun startFloatingBubbleOverlay() {
@@ -227,7 +212,7 @@ fun MainAppNavHost(
         composable("home") {
             HomeScreen(
                 isOverlayGranted = isOverlayGranted,
-                isCaptureGranted = isCaptureGranted,
+                isCaptureActive = isCaptureActive,
                 isBackendOnline = isBackendOnline,
                 isBackendConfigured = isBackendConfigured,
                 backendStatusDetail = backendStatusDetail,
@@ -236,7 +221,7 @@ fun MainAppNavHost(
                     startFloatingBubbleOverlay()
                 },
                 onRequestOverlayClick = { requestOverlay() },
-                onRequestCaptureClick = { requestScreenCaptureConsent() },
+                onCaptureStatusClick = { showScreenCaptureSessionInfo() },
                 onNavigateSettings = { navController.navigate("settings") },
                 onNavigateHistory = { navController.navigate("history") },
                 onBackendCardClick = { navController.navigate("settings") }
@@ -246,7 +231,7 @@ fun MainAppNavHost(
         composable("settings") {
             SettingsScreen(
                 isOverlayGranted = isOverlayGranted,
-                isCaptureGranted = isCaptureGranted,
+                isCaptureActive = isCaptureActive,
                 isBackendConnected = isBackendOnline,
                 isBackendConfigured = isBackendConfigured,
                 backendStatusDetail = backendStatusDetail,
@@ -255,7 +240,7 @@ fun MainAppNavHost(
                 onUpdateBackendUrl = { viewModel.updateBackendUrl(it) },
                 onRefreshBackendStatus = { viewModel.refreshBackendStatus() },
                 onGrantOverlay = { requestOverlay() },
-                onGrantCapture = { requestScreenCaptureConsent() },
+                onCaptureStatusClick = { showScreenCaptureSessionInfo() },
                 onToggleLanguage = { viewModel.toggleLanguage() },
                 onNavigateBack = { navController.popBackStack() }
             )

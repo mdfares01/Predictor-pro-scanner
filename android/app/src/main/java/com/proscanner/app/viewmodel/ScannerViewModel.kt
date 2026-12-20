@@ -20,12 +20,10 @@ class ScannerViewModel(
     val isBackendConfigured: StateFlow<Boolean> = repository.isBackendConfigured
     val backendUrl: StateFlow<String> = repository.backendUrl
     val backendStatusDetail: StateFlow<String?> = repository.backendStatusDetail
+    val isCaptureActive: StateFlow<Boolean> = repository.isCaptureActive
 
     private val _isOverlayGranted = MutableStateFlow(false)
     val isOverlayGranted: StateFlow<Boolean> = _isOverlayGranted.asStateFlow()
-
-    private val _isCaptureGranted = MutableStateFlow(false)
-    val isCaptureGranted: StateFlow<Boolean> = _isCaptureGranted.asStateFlow()
 
     private val _currentLanguage = MutableStateFlow("en")
     val currentLanguage: StateFlow<String> = _currentLanguage.asStateFlow()
@@ -57,10 +55,6 @@ class ScannerViewModel(
 
     fun setOverlayGranted(granted: Boolean) {
         _isOverlayGranted.value = granted
-    }
-
-    fun setCaptureGranted(granted: Boolean) {
-        _isCaptureGranted.value = granted
     }
 
     fun toggleLanguage() {

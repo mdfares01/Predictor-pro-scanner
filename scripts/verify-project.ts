@@ -567,6 +567,78 @@ async function runVerification() {
     );
   }
 
+  // Test 16: Live Session-Based Capture Active Status (Never Fake Permanent Granted)
+  const viewModelPath = path.join(rootDir, 'android/app/src/main/java/com/proscanner/app/viewmodel/ScannerViewModel.kt');
+  if (
+    fs.existsSync(mainActivityPath) &&
+    fs.existsSync(viewModelPath) &&
+    fs.existsSync(repoPath) &&
+    fs.existsSync(capturePath) &&
+    fs.existsSync(servicePath) &&
+    fs.existsSync(homePath) &&
+    fs.existsSync(settingsPath)
+  ) {
+    const mainContent = fs.readFileSync(mainActivityPath, 'utf-8');
+    const vmContent = fs.readFileSync(viewModelPath, 'utf-8');
+    const repoContent = fs.readFileSync(repoPath, 'utf-8');
+    const captureContent = fs.readFileSync(capturePath, 'utf-8');
+    const serviceContent = fs.readFileSync(servicePath, 'utf-8');
+    const homeContent = fs.readFileSync(homePath, 'utf-8');
+    const settingsContent = fs.readFileSync(settingsPath, 'utf-8');
+
+    assert(
+      !mainContent.includes('setCaptureGranted') &&
+      !mainContent.includes('mediaProjectionLauncher') &&
+      mainContent.includes('isCaptureActive') &&
+      mainContent.includes('showScreenCaptureSessionInfo'),
+      'MainActivity removes throwaway RESULT_OK capture grant and uses live isCaptureActive',
+      'Capture Session State',
+      'Fresh MediaProjection consent is requested per scan session'
+    );
+    assert(
+      vmContent.includes('val isCaptureActive: StateFlow<Boolean>') &&
+      !vmContent.includes('isCaptureGranted') &&
+      !vmContent.includes('setCaptureGranted') &&
+      vmContent.includes('isOverlayGranted'),
+      'ScannerViewModel exposes live isCaptureActive while keeping persistent Overlay separate',
+      'Capture Session State',
+      'No permanent MediaProjection granted flag in ViewModel'
+    );
+    assert(
+      repoContent.includes('_isCaptureActive = MutableStateFlow(false)') &&
+      repoContent.includes('fun setCaptureActive(active: Boolean)'),
+      'ScannerRepository tracks live unpersisted isCaptureActive defaulting to false',
+      'Capture Session State',
+      'Session-scoped StateFlow shared safely with FloatingScannerService'
+    );
+    assert(
+      captureContent.includes('onCaptureActiveChanged(true)') &&
+      captureContent.includes('onCaptureActiveChanged(false)') &&
+      captureContent.indexOf('createVirtualDisplay') < captureContent.indexOf('onCaptureActiveChanged(true)'),
+      'ScreenCaptureManager enables Capture Active only after VirtualDisplay starts and resets on stop/finally',
+      'Capture Session State',
+      'Honest MediaProjection + VirtualDisplay lifecycle tracking'
+    );
+    assert(
+      serviceContent.includes('repository.setCaptureActive(active)') &&
+      serviceContent.includes('repository.setCaptureActive(false)'),
+      'FloatingScannerService resets isCaptureActive on cancel, fail, stop, and destroy',
+      'Capture Session State',
+      'No stale Capture Active state after session termination'
+    );
+    assert(
+      homeContent.includes('isCaptureActive') &&
+      homeContent.includes('R.string.capture_active') &&
+      homeContent.includes('R.string.capture_per_session') &&
+      settingsContent.includes('isCaptureActive') &&
+      settingsContent.includes('SettingsCaptureStatusRow') &&
+      !settingsContent.includes('onGrantCapture'),
+      'Home and Settings display Capture Active / Per-Session Consent instead of fake Granted',
+      'Capture Session State',
+      'Overlay permission remains separate with Grant/Granted'
+    );
+  }
+
   // Print Summary Table
   console.log('----------------------------------------------------------------------------------------');
   console.log('| Status | Category               | Test Name                                            |');

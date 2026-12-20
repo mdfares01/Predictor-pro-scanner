@@ -14,9 +14,12 @@
     <string name="floating_button">Floating Button</string>
     <string name="floating_button_desc">Enable to show PRO button over other apps</string>
     <string name="screen_capture">Screen Capture</string>
-    <string name="screen_capture_desc">Allow to capture screen for analysis</string>
+    <string name="screen_capture_desc">Fresh consent requested on each scan</string>
     <string name="active">Active</string>
     <string name="not_active">Not Active</string>
+    <string name="capture_active">Capture Active</string>
+    <string name="capture_per_session">Per-Session Consent</string>
+    <string name="screen_capture_session_info">Android requires fresh MediaProjection consent for every new scan from the floating panel.</string>
     <string name="granted">Granted</string>
     <string name="not_granted">Not Granted</string>
     <string name="start_scanner">START SCANNER</string>
@@ -35,7 +38,7 @@
     <string name="perm_overlay_title">Display over other apps</string>
     <string name="perm_overlay_desc">Required for floating button</string>
     <string name="perm_capture_title">Screen capture</string>
-    <string name="perm_capture_desc">Required for analysis</string>
+    <string name="perm_capture_desc">Requested per scan session; never cached</string>
     <string name="grant">Grant</string>
     <string name="ai_backend_section">AI &amp; Backend</string>
     <string name="gemini_connection">Gemini AI Connection</string>
