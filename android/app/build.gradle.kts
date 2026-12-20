@@ -5,6 +5,13 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+// Optional build-time config (env var or -P gradle property). Both can be left empty:
+// the backend URL can still be entered inside the app under Settings.
+fun buildConfigString(name: String): String {
+    val raw = System.getenv(name) ?: (project.findProperty(name) as String?) ?: ""
+    return "\"" + raw.trim().replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+}
+
 android {
     namespace = "com.proscanner.app"
     compileSdk = 35
@@ -21,11 +28,8 @@ android {
             useSupportLibrary = true
         }
 
-        buildConfigField(
-            "String",
-            "DEFAULT_BACKEND_URL",
-            "\"\""
-        )
+        buildConfigField("String", "DEFAULT_BACKEND_URL", buildConfigString("BACKEND_URL"))
+        buildConfigField("String", "APP_TOKEN", buildConfigString("APP_TOKEN"))
     }
 
     buildTypes {

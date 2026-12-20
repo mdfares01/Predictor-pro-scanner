@@ -9,6 +9,8 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 const isProduction = process.env.NODE_ENV === 'production';
+// Behind a proxy such as Render, so req.ip is the real client address
+app.set('trust proxy', 1);
 
 // Enable CORS for Android app, local emulator, and web clients
 app.use((req, res, next) => {
@@ -16,7 +18,7 @@ app.use((req, res, next) => {
   res.header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.header(
     'Access-Control-Allow-Headers',
-    'Origin, X-Requested-With, Content-Type, Accept, Authorization, User-Agent'
+    'Origin, X-Requested-With, Content-Type, Accept, Authorization, User-Agent, X-App-Token'
   );
   if (req.method === 'OPTIONS') {
     res.sendStatus(204);
@@ -27,6 +29,39 @@ app.use((req, res, next) => {
 
 // Parse JSON payloads up to 25MB for high-resolution chart screenshots
 app.use(express.json({ limit: '25mb' }));
+
+// --- Abuse protection for /api/analyze (protects your Gemini quota) ---
+// Optional shared secret: set APP_TOKEN on the server and the same value as the APP_TOKEN
+// build setting of the Android app. If APP_TOKEN is not set, the endpoint stays open.
+const APP_TOKEN = process.env.APP_TOKEN || '';
+// Simple in-memory limiter per client IP (defaults: 12 scans per minute).
+const RATE_LIMIT_MAX = parseInt(process.env.RATE_LIMIT_PER_MIN || '12', 10);
+const RATE_WINDOW_MS = 60_000;
+const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function protectAnalyze(req: Request, res: Response, next: () => void) {
+  if (APP_TOKEN && req.header('X-App-Token') !== APP_TOKEN) {
+    res.status(401).json({ error: 'Unauthorized client.' });
+    return;
+  }
+  const ip = req.ip || req.socket.remoteAddress || 'unknown';
+  const now = Date.now();
+  const bucket = rateBuckets.get(ip);
+  if (!bucket || bucket.resetAt <= now) {
+    rateBuckets.set(ip, { count: 1, resetAt: now + RATE_WINDOW_MS });
+  } else {
+    bucket.count += 1;
+    if (bucket.count > RATE_LIMIT_MAX) {
+      res.setHeader('Retry-After', String(Math.ceil((bucket.resetAt - now) / 1000)));
+      res.status(429).json({ error: 'Too many scans. Please wait a minute and try again.' });
+      return;
+    }
+  }
+  if (rateBuckets.size > 5000) {
+    for (const [key, b] of rateBuckets) if (b.resetAt <= now) rateBuckets.delete(key);
+  }
+  next();
+}
 
 // 1. Health check endpoint: GET /api/health
 app.get('/api/health', (req: Request, res: Response) => {
@@ -41,7 +76,7 @@ app.get('/api/health', (req: Request, res: Response) => {
 });
 
 // 2. Multimodal chart vision analysis: POST /api/analyze
-app.post('/api/analyze', async (req: Request, res: Response) => {
+app.post('/api/analyze', protectAnalyze, async (req: Request, res: Response) => {
   const reqLanguage = req.body?.language || 'en';
   const isBn = reqLanguage === 'bn';
 

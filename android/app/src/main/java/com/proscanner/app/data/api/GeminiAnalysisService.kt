@@ -143,6 +143,10 @@ class GeminiAnalysisService(
                 .post(reqBody)
                 .header("User-Agent", "FloatingPROScanner-Android/1.0")
                 .header("Accept", "application/json")
+                .apply {
+                    val token = try { BuildConfig.APP_TOKEN } catch (_: Throwable) { "" }
+                    if (token.isNotBlank()) header("X-App-Token", token)
+                }
                 .build()
 
             client.newCall(request).execute().use { response ->

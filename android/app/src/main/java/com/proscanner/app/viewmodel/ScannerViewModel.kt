@@ -25,8 +25,7 @@ class ScannerViewModel(
     private val _isOverlayGranted = MutableStateFlow(false)
     val isOverlayGranted: StateFlow<Boolean> = _isOverlayGranted.asStateFlow()
 
-    private val _currentLanguage = MutableStateFlow("en")
-    val currentLanguage: StateFlow<String> = _currentLanguage.asStateFlow()
+    val currentLanguage: StateFlow<String> = repository.language
 
     private val _activeError = MutableStateFlow<ErrorType?>(null)
     val activeError: StateFlow<ErrorType?> = _activeError.asStateFlow()
@@ -58,7 +57,7 @@ class ScannerViewModel(
     }
 
     fun toggleLanguage() {
-        _currentLanguage.value = if (_currentLanguage.value == "en") "bn" else "en"
+        repository.setLanguage(if (repository.language.value == "en") "bn" else "en")
     }
 
     fun showError(errorType: ErrorType) {
