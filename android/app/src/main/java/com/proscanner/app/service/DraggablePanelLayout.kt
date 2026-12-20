@@ -1,11 +1,15 @@
 package com.proscanner.app.service
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
+import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.Toast
+import com.proscanner.app.BuildConfig
 
 /**
  * Custom FrameLayout overlay container that provides smooth, reliable dragging of the
@@ -46,6 +50,49 @@ class DraggablePanelLayout(
         val inVerticalBounds = y in 0f..maxHeaderYPx.toFloat()
         val inHorizontalBounds = x in 0f..(effectiveWidth - controlsWidthPx).toFloat()
         return inVerticalBounds && inHorizontalBounds
+    }
+
+    // ---- Debug-only touch diagnostics (no effect on release builds) ----
+    // Measures (a) how late Android delivered each touch to this window and (b) whether our own
+    // main thread stalled. This tells apart "system/other app delays input" from "our UI thread is blocked".
+    private var lastToastAt = 0L
+    private var lastFrameNanos = 0L
+    private val frameCallback = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            if (lastFrameNanos != 0L) {
+                val gapMs = (frameTimeNanos - lastFrameNanos) / 1_000_000
+                if (gapMs > 250) report("UI thread stalled ${gapMs}ms")
+            }
+            lastFrameNanos = frameTimeNanos
+            if (isAttachedToWindow) Choreographer.getInstance().postFrameCallback(this)
+        }
+    }
+
+    private fun report(message: String) {
+        Log.w(TAG, "[TouchDiag] $message")
+        val now = SystemClock.uptimeMillis()
+        if (now - lastToastAt > 3000) {
+            lastToastAt = now
+            try { Toast.makeText(context, "PRO diag: $message", Toast.LENGTH_SHORT).show() } catch (_: Exception) {}
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (BuildConfig.DEBUG) {
+            lastFrameNanos = 0L
+            Choreographer.getInstance().postFrameCallback(frameCallback)
+        }
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (BuildConfig.DEBUG && (ev.actionMasked == MotionEvent.ACTION_DOWN || ev.actionMasked == MotionEvent.ACTION_UP)) {
+            val lateMs = SystemClock.uptimeMillis() - ev.eventTime
+            val name = if (ev.actionMasked == MotionEvent.ACTION_DOWN) "DOWN" else "UP"
+            Log.d(TAG, "[TouchDiag] $name x=${ev.x.toInt()} y=${ev.y.toInt()} deliveredLate=${lateMs}ms")
+            if (lateMs > 150) report("touch $name arrived ${lateMs}ms late")
+        }
+        return super.dispatchTouchEvent(ev)
     }
 
     private fun resetDragState() {
