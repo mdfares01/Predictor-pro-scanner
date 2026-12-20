@@ -63,6 +63,116 @@ function protectAnalyze(req: Request, res: Response, next: () => void) {
   next();
 }
 
+
+// --- Backup AI providers (used only when every Gemini model failed) ---
+// Enabled by server environment variables; nothing is called if the keys are not set:
+//   ANTHROPIC_API_KEY (+ optional ANTHROPIC_MODEL, default claude-haiku-5-5)
+//   OPENAI_API_KEY + OPENAI_MODEL (model name must be set by you)
+const JSON_REPLY_INSTRUCTION = `
+Reply with ONLY one JSON object (no markdown) with exactly these keys:
+signal ("UP" | "DOWN" | "NO_TRADE"), confidence (integer 50-78), pair (string), timeframe (string),
+evidence (string[]), reasoning (string), uncertainty (string[]), summary (string[]), risks (string[]),
+keyReason (string), disclaimer (string).`;
+
+function extractJson(text: string): any {
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start < 0 || end <= start) throw new Error('No JSON object in model reply');
+  return JSON.parse(text.slice(start, end + 1));
+}
+
+function normalizeResult(raw: any, pair: string, timeframe: string) {
+  const signal = ['UP', 'DOWN', 'NO_TRADE'].includes(raw?.signal) ? raw.signal : 'NO_TRADE';
+  const conf = Math.round(Number(raw?.confidence));
+  const asArr = (v: any) => (Array.isArray(v) ? v.map(String) : []);
+  return {
+    signal,
+    confidence: Number.isFinite(conf) ? Math.min(78, Math.max(50, conf)) : 50,
+    pair: raw?.pair || pair,
+    timeframe: raw?.timeframe || timeframe,
+    evidence: asArr(raw?.evidence),
+    reasoning: String(raw?.reasoning || ''),
+    uncertainty: asArr(raw?.uncertainty),
+    summary: asArr(raw?.summary),
+    risks: asArr(raw?.risks),
+    keyReason: String(raw?.keyReason || ''),
+    disclaimer: String(raw?.disclaimer || 'Observational visual interpretation only. Not financial advice.'),
+  };
+}
+
+type BackupProvider = { name: string; run: (base64: string, prompt: string) => Promise<any> };
+
+function getBackupProviders(): BackupProvider[] {
+  const providers: BackupProvider[] = [];
+
+  const anthropicKey = process.env.ANTHROPIC_API_KEY;
+  if (anthropicKey) {
+    const model = process.env.ANTHROPIC_MODEL || 'claude-haiku-5-5';
+    providers.push({
+      name: `anthropic:${model}`,
+      run: async (base64, prompt) => {
+        const r = await fetch('https://api.anthropic.com/v1/messages', {
+          method: 'POST',
+          signal: AbortSignal.timeout(25000),
+          headers: {
+            'content-type': 'application/json',
+            'x-api-key': anthropicKey,
+            'anthropic-version': '2023-06-01',
+          },
+          body: JSON.stringify({
+            model,
+            max_tokens: 1500,
+            messages: [
+              {
+                role: 'user',
+                content: [
+                  { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: base64 } },
+                  { type: 'text', text: prompt + JSON_REPLY_INSTRUCTION },
+                ],
+              },
+            ],
+          }),
+        });
+        if (!r.ok) throw new Error(`Anthropic HTTP ${r.status}`);
+        const data: any = await r.json();
+        return extractJson(String(data?.content?.[0]?.text || ''));
+      },
+    });
+  }
+
+  const openaiKey = process.env.OPENAI_API_KEY;
+  const openaiModel = process.env.OPENAI_MODEL;
+  if (openaiKey && openaiModel) {
+    providers.push({
+      name: `openai:${openaiModel}`,
+      run: async (base64, prompt) => {
+        const r = await fetch('https://api.openai.com/v1/chat/completions', {
+          method: 'POST',
+          signal: AbortSignal.timeout(25000),
+          headers: { 'content-type': 'application/json', authorization: `Bearer ${openaiKey}` },
+          body: JSON.stringify({
+            model: openaiModel,
+            response_format: { type: 'json_object' },
+            messages: [
+              {
+                role: 'user',
+                content: [
+                  { type: 'text', text: prompt + JSON_REPLY_INSTRUCTION },
+                  { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${base64}` } },
+                ],
+              },
+            ],
+          }),
+        });
+        if (!r.ok) throw new Error(`OpenAI HTTP ${r.status}`);
+        const data: any = await r.json();
+        return extractJson(String(data?.choices?.[0]?.message?.content || ''));
+      },
+    });
+  }
+  return providers;
+}
+
 // 1. Health check endpoint: GET /api/health
 app.get('/api/health', (req: Request, res: Response) => {
   res.setHeader('Content-Type', 'application/json');
@@ -70,6 +180,7 @@ app.get('/api/health', (req: Request, res: Response) => {
     status: 'online',
     connected: true,
     hasApiKey: !!process.env.GEMINI_API_KEY,
+    backupProviders: getBackupProviders().map(p => p.name),
     model: 'gemini-3.5-flash-lite (resilient fallback: gemini-3.1-flash-lite, gemini-3.8-flash)',
     timestamp: Date.now(),
   });
@@ -96,7 +207,7 @@ app.post('/api/analyze', protectAnalyze, async (req: Request, res: Response) => 
     const apiKey = process.env.GEMINI_API_KEY;
 
     // If GEMINI_API_KEY is not configured on the server, return honest NO_TRADE without fabricating random signals
-    if (!apiKey) {
+    if (!apiKey && getBackupProviders().length === 0) {
       res.setHeader('Content-Type', 'application/json');
       res.json({
         id: String(Date.now()),
@@ -136,14 +247,14 @@ app.post('/api/analyze', protectAnalyze, async (req: Request, res: Response) => 
     }
 
     // Multimodal Vision Analysis with multi-model fallback pipeline
-    const ai = new GoogleGenAI({
+    const ai = apiKey ? new GoogleGenAI({
       apiKey,
       httpOptions: {
         headers: {
           'User-Agent': 'aistudio-build',
         },
       },
-    });
+    }) : null;
 
     const cleanBase64 = imageBase64.replace(/^data:image\/[a-z]+;base64,/, '');
 
@@ -240,7 +351,7 @@ CRITICAL INTEGRITY INSTRUCTIONS:
     let parsedResult: any = null;
     let usedModel = 'gemini-3.5-flash-lite';
 
-    for (const candidate of candidateModels) {
+    for (const candidate of ai ? candidateModels : []) {
       try {
         const timeoutPromise = new Promise((_, reject) =>
           setTimeout(
@@ -260,7 +371,7 @@ CRITICAL INTEGRITY INSTRUCTIONS:
           };
         }
 
-        const geminiPromise = ai.models.generateContent({
+        const geminiPromise = ai!.models.generateContent({
           model: candidate.name,
           contents: {
             parts: [
@@ -288,6 +399,20 @@ CRITICAL INTEGRITY INSTRUCTIONS:
         }
       } catch (err: any) {
         console.warn(`Vision model ${candidate.name} fallback trigger:`, err?.message || err);
+      }
+    }
+
+    // Gemini failed completely: try the backup providers (if configured) before giving up
+    if (!parsedResult) {
+      for (const provider of getBackupProviders()) {
+        try {
+          const raw = await provider.run(cleanBase64, prompt);
+          parsedResult = normalizeResult(raw, requestedPair || 'EUR/USD', requestedTimeframe || '5m');
+          usedModel = provider.name;
+          break;
+        } catch (err: any) {
+          console.warn(`Backup provider ${provider.name} failed:`, err?.message || err);
+        }
       }
     }
 
