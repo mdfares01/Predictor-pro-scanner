@@ -89,8 +89,8 @@ class GeminiAnalysisService(
     private val client = OkHttpClient.Builder()
         .followRedirects(false)
         .followSslRedirects(false)
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
+        .connectTimeout(75, TimeUnit.SECONDS) // free hosting can need ~1 min to wake up from sleep
+        .readTimeout(120, TimeUnit.SECONDS) // AI fallback chain can take a while
         .writeTimeout(60, TimeUnit.SECONDS)
         .build()
 
