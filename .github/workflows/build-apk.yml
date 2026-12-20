@@ -23,16 +23,21 @@ jobs:
           java-version: '17'
           cache: 'gradle'
 
-      - name: Setup Gradle
+      # gradle-wrapper.jar is not committed to this repo, so install Gradle 8.7
+      # (the version pinned in gradle-wrapper.properties) explicitly instead of relying on ./gradlew.
+      - name: Setup Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
-
-      - name: Make Gradle Wrapper Executable
-        run: chmod +x android/gradlew
+        with:
+          gradle-version: '8.7'
 
       - name: Build Debug APK with Gradle
         working-directory: android
+        env:
+          # Optional: set these in GitHub > Settings > Secrets and variables > Actions
+          BACKEND_URL: ${{ vars.BACKEND_URL }}
+          APP_TOKEN: ${{ secrets.APP_TOKEN }}
         run: |
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          gradle assembleDebug --no-daemon --stacktrace
 
       - name: Verify APK Generated
         run: |

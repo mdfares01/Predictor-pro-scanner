@@ -7,6 +7,8 @@ import com.proscanner.app.data.model.ScanResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 import java.io.IOException
 
 class ScannerRepository(
@@ -15,6 +17,10 @@ class ScannerRepository(
     companion object {
         private const val PREFS_NAME = "pro_scanner_prefs"
         private const val KEY_BACKEND_URL = "backend_url"
+        private const val KEY_LANGUAGE = "language"
+        private const val KEY_HISTORY = "scan_history_json"
+        private const val MAX_HISTORY = 21
+        private val historyJson = Json { ignoreUnknownKeys = true }
 
         val shared: ScannerRepository by lazy { ScannerRepository() }
     }
@@ -36,6 +42,10 @@ class ScannerRepository(
     private val _backendStatusDetail = MutableStateFlow<String?>(apiService.validateConfigurationError())
     val backendStatusDetail: StateFlow<String?> = _backendStatusDetail.asStateFlow()
 
+    // "en" or "bn" — persisted, and used for the language of AI scan results
+    private val _language = MutableStateFlow("en")
+    val language: StateFlow<String> = _language.asStateFlow()
+
     private val _isCaptureActive = MutableStateFlow(false)
     val isCaptureActive: StateFlow<Boolean> = _isCaptureActive.asStateFlow()
 
@@ -43,6 +53,16 @@ class ScannerRepository(
     fun initPersistence(context: Context) {
         if (prefs == null) {
             prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            prefs?.getString(KEY_LANGUAGE, null)?.takeIf { it == "en" || it == "bn" }?.let {
+                _language.value = it
+            }
+            try {
+                prefs?.getString(KEY_HISTORY, null)?.let { raw ->
+                    _recentScans.value = historyJson.decodeFromString(ListSerializer(ScanResult.serializer()), raw)
+                }
+            } catch (_: Exception) {
+                prefs?.edit()?.remove(KEY_HISTORY)?.apply()
+            }
             val savedUrl = prefs?.getString(KEY_BACKEND_URL, null)
             if (savedUrl != null) {
                 if (GeminiAnalysisService.isValidBackendUrl(savedUrl)) {
@@ -67,11 +87,17 @@ class ScannerRepository(
 
     fun isBackendConfigured(): Boolean = apiService.isConfigured()
 
+    fun setLanguage(lang: String) {
+        val safe = if (lang == "bn") "bn" else "en"
+        _language.value = safe
+        prefs?.edit()?.putString(KEY_LANGUAGE, safe)?.apply()
+    }
+
     fun setCaptureActive(active: Boolean) {
         _isCaptureActive.value = active
     }
 
-    suspend fun analyzeChartScreenshot(base64Image: String, language: String = "en"): Result<ScanResult> {
+    suspend fun analyzeChartScreenshot(base64Image: String, language: String = _language.value): Result<ScanResult> {
         val configError = apiService.validateConfigurationError()
         if (configError != null) {
             _isBackendConnected.value = false
@@ -83,7 +109,13 @@ class ScannerRepository(
         val result = apiService.analyzeChart(base64Image, language)
         if (result.isSuccess) {
             val scan = result.getOrThrow()
-            _recentScans.value = listOf(scan) + _recentScans.value.take(20)
+            _recentScans.value = (listOf(scan) + _recentScans.value).take(MAX_HISTORY)
+            try {
+                prefs?.edit()?.putString(
+                    KEY_HISTORY,
+                    historyJson.encodeToString(ListSerializer(ScanResult.serializer()), _recentScans.value)
+                )?.apply()
+            } catch (_: Exception) { /* history persistence is best-effort */ }
             _isBackendConnected.value = true
             _backendStatusDetail.value = null
         } else {
