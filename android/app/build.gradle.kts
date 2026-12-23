@@ -5,6 +5,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+fun rawConfig(name: String): String =
+    ((System.getenv(name) ?: (project.findProperty(name) as String?) ?: "")).trim()
+
 // Optional build-time config (env var or -P gradle property). Both can be left empty:
 // the backend URL can still be entered inside the app under Settings.
 fun buildConfigString(name: String): String {
@@ -30,6 +33,9 @@ android {
 
         buildConfigField("String", "DEFAULT_BACKEND_URL", buildConfigString("BACKEND_URL"))
         buildConfigField("String", "APP_TOKEN", buildConfigString("APP_TOKEN"))
+
+        // Sentry crash/error reporting. An empty DSN simply disables the SDK.
+        manifestPlaceholders["sentryDsn"] = rawConfig("SENTRY_DSN")
     }
 
     buildTypes {
@@ -100,6 +106,9 @@ dependencies {
 
     // Accompanist for Permissions
     implementation("com.google.accompanist:accompanist-permissions:0.36.0")
+
+    // Sentry crash and error reporting (free Developer plan); auto-initialised from manifest meta-data
+    implementation("io.sentry:sentry-android:7.20.1")
 
     // Datastore for local preferences (Language, permissions, history)
     implementation("androidx.datastore:datastore-preferences:1.1.1")
