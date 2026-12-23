@@ -29,6 +29,14 @@
         android:theme="@style/Theme.FloatingPROScanner"
         tools:targetApi="35">
 
+        <!-- Sentry: crash and error reporting. DSN comes from the SENTRY_DSN build setting (empty = off). -->
+        <meta-data android:name="io.sentry.dsn" android:value="${sentryDsn}" />
+        <meta-data android:name="io.sentry.send-default-pii" android:value="false" />
+        <meta-data android:name="io.sentry.traces.sample-rate" android:value="0.1" />
+        <meta-data android:name="io.sentry.attach-screenshot" android:value="false" />
+        <meta-data android:name="io.sentry.attach-view-hierarchy" android:value="false" />
+        <meta-data android:name="io.sentry.anr.enable" android:value="true" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

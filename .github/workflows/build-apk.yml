@@ -36,6 +36,8 @@ jobs:
           # Optional: set these in GitHub > Settings > Secrets and variables > Actions
           BACKEND_URL: ${{ vars.BACKEND_URL || 'https://predictor-pro-scanner.onrender.com' }}
           APP_TOKEN: ${{ secrets.APP_TOKEN }}
+          # Sentry DSN is a public client key (it can only send events), so a default is fine.
+          SENTRY_DSN: ${{ vars.SENTRY_DSN || 'https://43981f41ed04dd38903d7815897061f2@o4512649032761344.ingest.us.sentry.io/4512649053274112' }}
         run: |
           gradle assembleDebug --no-daemon --stacktrace
 
