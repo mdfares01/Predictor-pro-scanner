@@ -121,7 +121,7 @@ class GeminiAnalysisService(
         return null
     }
 
-    suspend fun analyzeChart(base64Image: String, language: String = "en"): Result<ScanResult> = withContext(Dispatchers.IO) {
+    suspend fun analyzeChart(base64Image: String, language: String = "en", expiry: String = ""): Result<ScanResult> = withContext(Dispatchers.IO) {
         val configError = validateConfigurationError()
         if (configError != null) {
             return@withContext Result.failure(IOException(configError))
@@ -133,7 +133,8 @@ class GeminiAnalysisService(
                 AnalysisRequest(
                     imageBase64 = base64Image,
                     mimeType = "image/jpeg",
-                    language = language
+                    language = language,
+                    requestedExpiry = expiry.ifBlank { null }
                 )
             ).toRequestBody("application/json".toMediaType())
 

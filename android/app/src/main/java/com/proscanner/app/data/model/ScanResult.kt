@@ -24,7 +24,11 @@ data class ScanResult(
     val keyReason: String = "",
     val timestamp: Long = System.currentTimeMillis(),
     val disclaimer: String = "This is an AI analysis based on screenshot only. Not financial advice.",
-    val modelUsed: String = "gemini-3.8-flash"
+    val modelUsed: String = "gemini-3.8-flash",
+    // Empty = not provided (older saved scans or older server)
+    val riskLevel: String = "",
+    val candleNotes: List<String> = emptyList(),
+    val expiry: String = ""
 )
 
 @Serializable
@@ -33,6 +37,7 @@ data class AnalysisRequest(
     val mimeType: String = "image/jpeg",
     val requestedPair: String? = null,
     val requestedTimeframe: String? = null,
+    val requestedExpiry: String? = null,
     val language: String? = "en"
 )
 
