@@ -16,7 +16,7 @@ jobs:
     steps:
       - name: Ping /api/health
         env:
-          BACKEND_URL: ${{ vars.BACKEND_URL }}
+          BACKEND_URL: ${{ vars.BACKEND_URL || 'https://predictor-pro-scanner.onrender.com' }}
         run: |
           if [ -z "$BACKEND_URL" ]; then echo "BACKEND_URL variable is not set; nothing to ping."; exit 0; fi
           curl --silent --show-error --max-time 90 --retry 2 --retry-delay 5 \
