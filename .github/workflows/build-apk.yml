@@ -34,7 +34,7 @@ jobs:
         working-directory: android
         env:
           # Optional: set these in GitHub > Settings > Secrets and variables > Actions
-          BACKEND_URL: ${{ vars.BACKEND_URL }}
+          BACKEND_URL: ${{ vars.BACKEND_URL || 'https://predictor-pro-scanner.onrender.com' }}
           APP_TOKEN: ${{ secrets.APP_TOKEN }}
         run: |
           gradle assembleDebug --no-daemon --stacktrace
