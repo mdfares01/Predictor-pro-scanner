@@ -19,6 +19,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
@@ -460,7 +461,11 @@ class FloatingScannerService : Service(), LifecycleOwner, SavedStateRegistryOwne
             setViewTreeViewModelStoreOwner(this@FloatingScannerService)
             setContent {
                 FloatingPROScannerTheme {
+                    val selectedExpiry by repository.expiry.collectAsState()
                     FloatingPanelOverlayContent(
+                        selectedExpiry = selectedExpiry,
+                        expiryOptions = ScannerRepository.EXPIRY_OPTIONS,
+                        onExpirySelected = { repository.setExpiry(it) },
                         isScanning = isScanning,
                         scanResult = currentResult,
                         errorMessage = errorMessage,

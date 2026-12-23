@@ -78,7 +78,8 @@ const JSON_REPLY_INSTRUCTION = `
 Reply with ONLY one JSON object (no markdown) with exactly these keys:
 signal ("UP" | "DOWN" | "NO_TRADE"), confidence (integer 50-78), pair (string), timeframe (string),
 evidence (string[]), reasoning (string), uncertainty (string[]), summary (string[]), risks (string[]),
-keyReason (string), disclaimer (string).`;
+keyReason (string), disclaimer (string),
+riskLevel ("LOW" | "MEDIUM" | "HIGH"), candleNotes (string[]), expiry (string).`;
 
 function extractJson(text: string): any {
   const start = text.indexOf('{');
@@ -87,8 +88,11 @@ function extractJson(text: string): any {
   return JSON.parse(text.slice(start, end + 1));
 }
 
-function normalizeResult(raw: any, pair: string, timeframe: string) {
-  const signal = ['UP', 'DOWN', 'NO_TRADE'].includes(raw?.signal) ? raw.signal : 'NO_TRADE';
+function normalizeResult(raw: any, pair: string, timeframe: string, expiry = '') {
+  let signal = ['UP', 'DOWN', 'NO_TRADE'].includes(raw?.signal) ? raw.signal : 'NO_TRADE';
+  const riskLevel = ['LOW', 'MEDIUM', 'HIGH'].includes(raw?.riskLevel) ? raw.riskLevel : 'HIGH';
+  // Safety rule enforced here, not only in the prompt: high risk (or missing risk info) never yields a directional signal.
+  if (riskLevel === 'HIGH') signal = 'NO_TRADE';
   const conf = Math.round(Number(raw?.confidence));
   const asArr = (v: any) => (Array.isArray(v) ? v.map(String) : []);
   return {
@@ -103,6 +107,9 @@ function normalizeResult(raw: any, pair: string, timeframe: string) {
     risks: asArr(raw?.risks),
     keyReason: String(raw?.keyReason || ''),
     disclaimer: String(raw?.disclaimer || 'Observational visual interpretation only. Not financial advice.'),
+    riskLevel,
+    candleNotes: asArr(raw?.candleNotes).slice(0, 10),
+    expiry: String(raw?.expiry || expiry),
   };
 }
 
@@ -214,7 +221,8 @@ app.post('/api/analyze', protectAnalyze, async (req: Request, res: Response) => 
   const isBn = reqLanguage === 'bn';
 
   try {
-    const { imageBase64, requestedPair, requestedTimeframe } = req.body || {};
+    const { imageBase64, requestedPair, requestedTimeframe, requestedExpiry } = req.body || {};
+    const expiry = typeof requestedExpiry === 'string' && /^\d{1,3}[smh]$/.test(requestedExpiry) ? requestedExpiry : '';
 
     // Validate request payload
     if (!imageBase64 || typeof imageBase64 !== 'string' || imageBase64.trim().length < 50) {
@@ -302,7 +310,10 @@ CRITICAL INTEGRITY INSTRUCTIONS:
    - Wicks vs bodies: repeated long wicks at a level mean rejection; a candle body closing beyond a level means a breakout.
    - Confluence rule: return "UP" or "DOWN" only when at least TWO independent clues agree (e.g. trend + level + pattern). One clue alone, or clues that disagree, means "NO_TRADE".
    - Late entry check: if the last candle is already a very large move away from the level, say the move may be exhausted and prefer "NO_TRADE".
-10. DISCLAIMER: Emphasize that this is an observational AI assessment based on screenshot only, not financial advice, and trading carries high financial risk.`;
+10. TRADE DURATION: ${expiry ? `The person plans a trade that expires in ${expiry}. Judge only whether the next ${expiry} looks reasonably clear. If the chart timeframe is much larger or smaller than that, or the structure cannot support that horizon, lower the risk level.` : 'No trade duration was chosen; assume a short one.'}
+11. RISK LEVEL (riskLevel): "LOW" only if trend, level and pattern clearly agree and the market is not choppy; "MEDIUM" if some clues agree; "HIGH" for ranging or choppy charts, conflicting clues, OTC markets, unreadable charts, or an exhausted move. When HIGH the signal MUST be "NO_TRADE". Most scans should be MEDIUM or HIGH.
+12. CANDLE NOTES (candleNotes): describe the last 5 to 10 visible candles from oldest to newest, ONE short line each (e.g. "1: large green body, small upper wick", "2: doji at resistance"). Describe only what you can see.
+13. DISCLAIMER: Emphasize that this is an observational AI assessment based on screenshot only, not financial advice, and trading carries high financial risk.`;
 
     const responseSchema = {
       type: Type.OBJECT,
@@ -355,6 +366,19 @@ CRITICAL INTEGRITY INSTRUCTIONS:
           type: Type.STRING,
           description: 'Standard risk disclaimer',
         },
+        riskLevel: {
+          type: Type.STRING,
+          description: 'Strictly "LOW", "MEDIUM" or "HIGH"',
+        },
+        candleNotes: {
+          type: Type.ARRAY,
+          items: { type: Type.STRING },
+          description: 'One short line per recent visible candle, oldest to newest (max 10)',
+        },
+        expiry: {
+          type: Type.STRING,
+          description: 'The trade duration the assessment applies to, e.g. 2m',
+        },
       },
       required: [
         'signal',
@@ -368,6 +392,8 @@ CRITICAL INTEGRITY INSTRUCTIONS:
         'risks',
         'keyReason',
         'disclaimer',
+        'riskLevel',
+        'candleNotes',
       ],
     };
 
@@ -438,7 +464,7 @@ CRITICAL INTEGRITY INSTRUCTIONS:
       for (const provider of getBackupProviders()) {
         try {
           const raw = await provider.run(cleanBase64, prompt);
-          parsedResult = normalizeResult(raw, requestedPair || 'EUR/USD', requestedTimeframe || '5m');
+          parsedResult = normalizeResult(raw, requestedPair || 'EUR/USD', requestedTimeframe || '5m', expiry);
           usedModel = provider.name;
           break;
         } catch (err: any) {

@@ -184,6 +184,59 @@ fun ResultCardView(
             )
         }
 
+        // Risk level and chosen trade duration (only when the server provided them)
+        if (result.riskLevel.isNotBlank() || result.expiry.isNotBlank()) {
+            val riskColor = when (result.riskLevel) {
+                "LOW" -> SignalUp
+                "MEDIUM" -> SignalNeutral
+                else -> SignalDown
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (result.riskLevel.isNotBlank()) {
+                    Text(
+                        text = "Risk: ${result.riskLevel}",
+                        color = riskColor,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .border(1.dp, riskColor.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+                if (result.expiry.isNotBlank()) {
+                    Text(
+                        text = "Duration: ${result.expiry}",
+                        color = TextSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        }
+
+        // Recent candles, oldest to newest (what the AI says it can see)
+        if (result.candleNotes.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "Recent candles",
+                color = TextPrimary,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            result.candleNotes.forEach { note ->
+                Row(modifier = Modifier.padding(vertical = 1.dp)) {
+                    Text(text = "• ", color = NeonGreen, fontSize = 12.sp)
+                    Text(text = note, color = TextSecondary, fontSize = 12.sp)
+                }
+            }
+        }
+
         // Visible Evidence / Analysis Summary
         val displayEvidence = if (result.evidence.isNotEmpty()) result.evidence else result.summary
         if (displayEvidence.isNotEmpty()) {

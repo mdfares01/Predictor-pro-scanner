@@ -58,6 +58,9 @@ import com.proscanner.app.ui.theme.TextSecondary
 
 @Composable
 fun FloatingPanelOverlayContent(
+    selectedExpiry: String,
+    expiryOptions: List<String>,
+    onExpirySelected: (String) -> Unit,
     isScanning: Boolean,
     scanResult: ScanResult?,
     errorMessage: String?,
@@ -175,7 +178,47 @@ fun FloatingPanelOverlayContent(
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Trade duration selector: the analysis is judged for this horizon
+            Text(
+                text = "Trade duration",
+                color = TextMuted,
+                fontSize = 10.sp,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                expiryOptions.forEach { option ->
+                    val selected = option == selectedExpiry
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (selected) NeonGreen.copy(alpha = 0.18f) else Color.Transparent)
+                            .border(
+                                1.dp,
+                                if (selected) NeonGreen else TextMuted.copy(alpha = 0.5f),
+                                RoundedCornerShape(10.dp)
+                            )
+                            .clickable(enabled = !isScanning) { onExpirySelected(option) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = option,
+                            color = if (selected) NeonGreen else TextSecondary,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
 
             // Action toolbar: [Scan] and [Settings] buttons with instant pressed feedback & 48dp height
             Row(

@@ -18,6 +18,9 @@ class ScannerRepository(
         private const val PREFS_NAME = "pro_scanner_prefs"
         private const val KEY_BACKEND_URL = "backend_url"
         private const val KEY_LANGUAGE = "language"
+        private const val KEY_EXPIRY = "trade_expiry"
+        val EXPIRY_OPTIONS = listOf("1m", "2m", "3m", "5m", "15m")
+        const val DEFAULT_EXPIRY = "2m"
         private const val KEY_HISTORY = "scan_history_json"
         private const val MAX_HISTORY = 21
         private val historyJson = Json { ignoreUnknownKeys = true }
@@ -53,6 +56,7 @@ class ScannerRepository(
     fun initPersistence(context: Context) {
         if (prefs == null) {
             prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            prefs?.getString(KEY_EXPIRY, null)?.takeIf { it in EXPIRY_OPTIONS }?.let { _expiry.value = it }
             prefs?.getString(KEY_LANGUAGE, null)?.takeIf { it == "en" || it == "bn" }?.let {
                 _language.value = it
             }
@@ -87,6 +91,15 @@ class ScannerRepository(
 
     fun isBackendConfigured(): Boolean = apiService.isConfigured()
 
+    private val _expiry = MutableStateFlow(DEFAULT_EXPIRY)
+    val expiry: StateFlow<String> = _expiry.asStateFlow()
+
+    fun setExpiry(value: String) {
+        val safe = if (value in EXPIRY_OPTIONS) value else DEFAULT_EXPIRY
+        _expiry.value = safe
+        prefs?.edit()?.putString(KEY_EXPIRY, safe)?.apply()
+    }
+
     fun setLanguage(lang: String) {
         val safe = if (lang == "bn") "bn" else "en"
         _language.value = safe
@@ -106,7 +119,7 @@ class ScannerRepository(
             return Result.failure(IOException(configError))
         }
 
-        val result = apiService.analyzeChart(base64Image, language)
+        val result = apiService.analyzeChart(base64Image, language, _expiry.value)
         if (result.isSuccess) {
             val scan = result.getOrThrow()
             _recentScans.value = (listOf(scan) + _recentScans.value).take(MAX_HISTORY)
