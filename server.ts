@@ -293,7 +293,16 @@ CRITICAL INTEGRITY INSTRUCTIONS:
 6. UNCERTAINTIES & RISKS: Explicitly list missing or conflicting evidence in the uncertainty field, and 2 market risks in the risks field.
 7. Language: Output text strictly in ${isBn ? 'Bangla (বাংলা)' : 'English'}.
 8. Pair and timeframe: Identify from chart markings if visible, or fallback to "${requestedPair || 'EUR/USD'}" and "${requestedTimeframe || '5m'}".
-9. DISCLAIMER: Emphasize that this is an observational AI assessment based on screenshot only, not financial advice, and trading carries high financial risk.`;
+9. PATTERN CHECKLIST (classic price-action concepts; only report what is clearly visible, never guess):
+   - Trend context first: is price making higher highs/lows, lower highs/lows, or ranging? A pattern against the prevailing trend needs extra confirmation.
+   - Single-candle signals: hammer / pin bar (long wick, small body at one end), shooting star, doji (tiny body = indecision), marubozu (almost no wicks = strong momentum).
+   - Two-candle signals: bullish or bearish engulfing (body fully covers the previous body), tweezer top/bottom, harami.
+   - Three-candle signals: morning star, evening star, three white soldiers, three black crows.
+   - Levels: mark the nearest support/resistance where price has reacted at least twice; a signal in the middle of nowhere is weak.
+   - Wicks vs bodies: repeated long wicks at a level mean rejection; a candle body closing beyond a level means a breakout.
+   - Confluence rule: return "UP" or "DOWN" only when at least TWO independent clues agree (e.g. trend + level + pattern). One clue alone, or clues that disagree, means "NO_TRADE".
+   - Late entry check: if the last candle is already a very large move away from the level, say the move may be exhausted and prefer "NO_TRADE".
+10. DISCLAIMER: Emphasize that this is an observational AI assessment based on screenshot only, not financial advice, and trading carries high financial risk.`;
 
     const responseSchema = {
       type: Type.OBJECT,
