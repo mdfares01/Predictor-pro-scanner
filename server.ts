@@ -64,6 +64,11 @@ function protectAnalyze(req: Request, res: Response, next: () => void) {
 }
 
 
+// Accept the usual name and the "Default_Gemini_Key" name that Google AI Studio / Render setups often use.
+function getGeminiKey(): string {
+  return (process.env.GEMINI_API_KEY || process.env.Default_Gemini_Key || '').trim();
+}
+
 // --- Backup AI providers (used only when every Gemini model failed) ---
 // Enabled by server environment variables; nothing is called if the keys are not set:
 //   ANTHROPIC_API_KEY (+ optional ANTHROPIC_MODEL, default claude-haiku-5-5)
@@ -196,7 +201,7 @@ app.get('/api/health', (req: Request, res: Response) => {
   res.json({
     status: 'online',
     connected: true,
-    hasApiKey: !!process.env.GEMINI_API_KEY,
+    hasApiKey: !!getGeminiKey(),
     backupProviders: getBackupProviders().map(p => p.name),
     model: 'gemini-3.5-flash-lite (resilient fallback: gemini-3.1-flash-lite, gemini-3.8-flash)',
     timestamp: Date.now(),
@@ -221,7 +226,7 @@ app.post('/api/analyze', protectAnalyze, async (req: Request, res: Response) => 
       return;
     }
 
-    const apiKey = process.env.GEMINI_API_KEY;
+    const apiKey = getGeminiKey();
 
     // If GEMINI_API_KEY is not configured on the server, return honest NO_TRADE without fabricating random signals
     if (!apiKey && getBackupProviders().length === 0) {
