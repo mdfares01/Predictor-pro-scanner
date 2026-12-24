@@ -265,7 +265,7 @@ app.post('/api/analyze', protectAnalyze, async (req: Request, res: Response) => 
     const prompt = `You are a professional, objective technical chart analyst examining a user-authorized trading screenshot.
 CRITICAL INTEGRITY INSTRUCTIONS:
 1. DETECT CHART: First determine if a valid candlestick chart (or bar chart) is visible in the image. If the image is blank, blurry, cropped, dark, decorative simulator candles, or missing price/candlestick context, you MUST return signal "NO_TRADE" and state that no readable chart was detected.
-2. OBSERVABLE EVIDENCE: State concrete visual observations visible in the image (e.g. "several consecutive green candles pushing into a level where price reversed before", "long upper wick rejection at a visible resistance", "moving averages flat and tangled in a narrow range"). Never quote a price number you cannot read on the screen.
+2. OBSERVABLE EVIDENCE: State concrete visual observations visible in the image (e.g. "several consecutive green candles pushing into a level where price reversed before", "long upper wick rejection at a visible resistance", "moving averages flat and tangled in a narrow range"). Never quote a price number you cannot read on the screen. Ignore any floating "PRO" scanner panel, bubble or previous result text drawn over the screen; it is not part of the chart.
 3. DIRECTIONAL BIAS:
    - Only return "UP" if there is unambiguous bullish momentum bouncing from verified support with bullish price action.
    - Only return "DOWN" if there is unambiguous bearish rejection at verified resistance with bearish confirmation.

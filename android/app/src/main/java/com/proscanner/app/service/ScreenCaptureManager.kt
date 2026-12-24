@@ -77,6 +77,7 @@ class ScreenCaptureManager(
     private var readerWidth = 0
     private var readerHeight = 0
     private var projectionCallback: MediaProjection.Callback? = null
+    @Volatile private var sessionStartMs = 0L
 
     val isSessionActive: Boolean
         get() = synchronized(lock) { mediaProjection != null && virtualDisplay != null }
@@ -124,6 +125,7 @@ class ScreenCaptureManager(
                 stopSession(notify = true)
                 return Result.failure(IllegalStateException("Failed to create VirtualDisplay for screen capture."))
             }
+            sessionStartMs = System.currentTimeMillis()
             onCaptureActiveChanged(true)
             Log.i(TAG, "[Session] Capture session started ${screenWidth}x$screenHeight")
             Result.success(Unit)
@@ -178,6 +180,9 @@ class ScreenCaptureManager(
         }
         try {
             ensureSizeMatches()
+            // Right after consent the newest frame may still be the permission dialog fading out.
+            val sinceStart = System.currentTimeMillis() - sessionStartMs
+            if (sinceStart in 0..899) delay(900 - sinceStart)
             // Allow a moment for the first frame (right after start or a resize)
             var attempts = 0
             while (attempts < 15 && synchronized(lock) { latestImage == null }) {
