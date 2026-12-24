@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.proscanner.app.R
 import com.proscanner.app.data.model.ScanResult
+import com.proscanner.app.data.model.ScanStats
 import com.proscanner.app.data.model.SignalType
 import com.proscanner.app.ui.components.ResultCardView
 import com.proscanner.app.ui.theme.CardBackground
@@ -58,6 +59,7 @@ import com.proscanner.app.ui.theme.TextSecondary
 @Composable
 fun HistoryScreen(
     scans: List<ScanResult>,
+    onOutcome: (String, String) -> Unit,
     onNavigateBack: () -> Unit
 ) {
     var selectedFilter by remember { mutableStateOf<SignalType?>(null) }
@@ -101,6 +103,8 @@ fun HistoryScreen(
                 .padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            item { StatsCard(ScanStats.from(scans)) }
+
             // Filter Pills: ALL, UP, DOWN, NO TRADE
             item {
                 Row(
@@ -159,7 +163,10 @@ fun HistoryScreen(
                         }
                         if (expandedResult?.id == scan.id) {
                             Spacer(modifier = Modifier.height(8.dp))
-                            ResultCardView(result = scan)
+                            ResultCardView(
+                                result = scans.firstOrNull { it.id == scan.id } ?: scan,
+                                onOutcome = { outcome -> onOutcome(scan.id, outcome) }
+                            )
                         }
                     }
                 }
@@ -197,5 +204,57 @@ fun FilterChip(
             fontSize = 11.sp,
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
         )
+    }
+}
+
+@Composable
+private fun StatsCard(stats: ScanStats) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(CardBackground)
+            .border(1.dp, Color(0xFF1E2830), RoundedCornerShape(14.dp))
+            .padding(14.dp)
+    ) {
+        Text("Your real results", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        Spacer(modifier = Modifier.height(6.dp))
+        if (stats.recorded == 0) {
+            Text(
+                text = "No results recorded yet. Open a UP/DOWN scan below and tap Won or Lost after the trade ends.",
+                color = TextSecondary,
+                fontSize = 12.sp
+            )
+        } else if (!stats.enoughData) {
+            Text(
+                text = "${stats.recorded} of ${stats.tradeSignals} signals recorded (${stats.wins} won). " +
+                    "Not enough data yet: record at least ${ScanStats.MIN_RESULTS} results before trusting any percentage.",
+                color = TextSecondary,
+                fontSize = 12.sp
+            )
+        } else {
+            Text(
+                text = "${stats.rate}% won  (${stats.wins} of ${stats.recorded} recorded)",
+                color = if (stats.rate >= 55) SignalUp else SignalNeutral,
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Around 50% is the same as guessing. Payouts below 100% mean you need clearly more than that to profit.",
+                color = TextMuted,
+                fontSize = 11.sp
+            )
+            listOf("By duration" to stats.byExpiry, "By risk level" to stats.byRisk).forEach { (title, groups) ->
+                if (groups.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(title, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    groups.forEach { g ->
+                        val shown = if (g.total >= ScanStats.MIN_GROUP) "${g.rate}%" else "too few"
+                        Text("${g.label}: $shown  (${g.wins}/${g.total})", color = TextSecondary, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
     }
 }

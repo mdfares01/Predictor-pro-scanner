@@ -2,6 +2,7 @@ package com.proscanner.app.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,7 +49,8 @@ import com.proscanner.app.ui.theme.TextSecondary
 @Composable
 fun ResultCardView(
     result: ScanResult,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOutcome: ((String) -> Unit)? = null
 ) {
     val signalColor = when (result.signal) {
         SignalType.UP -> SignalUp
@@ -182,6 +184,35 @@ fun ResultCardView(
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 13.sp
             )
+        }
+
+        // The user records the real result themselves after the trade ends (never filled automatically)
+        if (onOutcome != null && result.signal != SignalType.NO_TRADE) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "After the trade ends, record your real result:",
+                color = TextMuted,
+                fontSize = 11.sp
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                listOf(ScanResult.OUTCOME_WIN to "Won", ScanResult.OUTCOME_LOSS to "Lost").forEach { (value, label) ->
+                    val chosen = result.outcome == value
+                    val c = if (value == ScanResult.OUTCOME_WIN) SignalUp else SignalDown
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (chosen) c.copy(alpha = 0.2f) else Color.Transparent)
+                            .border(1.dp, if (chosen) c else TextMuted.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                            .clickable { onOutcome(if (chosen) "" else value) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(text = label, color = if (chosen) c else TextSecondary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                }
+            }
         }
 
         // Risk level and chosen trade duration (only when the server provided them)

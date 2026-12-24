@@ -28,8 +28,15 @@ data class ScanResult(
     // Empty = not provided (older saved scans or older server)
     val riskLevel: String = "",
     val candleNotes: List<String> = emptyList(),
-    val expiry: String = ""
-)
+    val expiry: String = "",
+    // Entered by the user after the trade ends: "", "WIN" or "LOSS". Never filled automatically.
+    val outcome: String = ""
+) {
+    companion object {
+        const val OUTCOME_WIN = "WIN"
+        const val OUTCOME_LOSS = "LOSS"
+    }
+}
 
 @Serializable
 data class AnalysisRequest(
