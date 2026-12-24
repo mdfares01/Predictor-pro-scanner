@@ -79,7 +79,7 @@ Reply with ONLY one JSON object (no markdown) with exactly these keys:
 signal ("UP" | "DOWN" | "NO_TRADE"), confidence (integer 50-78), pair (string), timeframe (string),
 evidence (string[]), reasoning (string), uncertainty (string[]), summary (string[]), risks (string[]),
 keyReason (string), disclaimer (string),
-riskLevel ("LOW" | "MEDIUM" | "HIGH"), candleNotes (string[]), expiry (string).`;
+riskLevel ("LOW" | "MEDIUM" | "HIGH"), candleNotes (string[]), expiry (string), marketType ("OTC" | "REGULAR" | "UNKNOWN").`;
 
 function extractJson(text: string): any {
   const start = text.indexOf('{');
@@ -87,6 +87,8 @@ function extractJson(text: string): any {
   if (start < 0 || end <= start) throw new Error('No JSON object in model reply');
   return JSON.parse(text.slice(start, end + 1));
 }
+
+const UNKNOWN_LABEL = 'Unknown';
 
 function normalizeResult(raw: any, pair: string, timeframe: string, expiry = '') {
   let signal = ['UP', 'DOWN', 'NO_TRADE'].includes(raw?.signal) ? raw.signal : 'NO_TRADE';
@@ -98,8 +100,8 @@ function normalizeResult(raw: any, pair: string, timeframe: string, expiry = '')
   return {
     signal,
     confidence: Number.isFinite(conf) ? Math.min(78, Math.max(50, conf)) : 50,
-    pair: raw?.pair || pair,
-    timeframe: raw?.timeframe || timeframe,
+    pair: String(raw?.pair || '').trim() || pair,
+    timeframe: String(raw?.timeframe || '').trim() || timeframe,
     evidence: asArr(raw?.evidence),
     reasoning: String(raw?.reasoning || ''),
     uncertainty: asArr(raw?.uncertainty),
@@ -108,6 +110,7 @@ function normalizeResult(raw: any, pair: string, timeframe: string, expiry = '')
     keyReason: String(raw?.keyReason || ''),
     disclaimer: String(raw?.disclaimer || 'Observational visual interpretation only. Not financial advice.'),
     riskLevel,
+    marketType: ['OTC', 'REGULAR', 'UNKNOWN'].includes(raw?.marketType) ? raw.marketType : (/otc/i.test(String(raw?.pair || '')) ? 'OTC' : 'UNKNOWN'),
     candleNotes: asArr(raw?.candleNotes).slice(0, 10),
     expiry: String(raw?.expiry || expiry),
   };
@@ -243,8 +246,8 @@ app.post('/api/analyze', protectAnalyze, async (req: Request, res: Response) => 
         id: String(Date.now()),
         signal: 'NO_TRADE',
         confidence: 50,
-        pair: requestedPair || 'EUR/USD',
-        timeframe: requestedTimeframe || '5m',
+        pair: requestedPair || UNKNOWN_LABEL,
+        timeframe: requestedTimeframe || UNKNOWN_LABEL,
         summary: isBn
           ? [
               'সার্ভারে জেমিনি এআই কি (API Key) কনফিগার করা নেই',
@@ -300,7 +303,7 @@ CRITICAL INTEGRITY INSTRUCTIONS:
 5. CALIBRATED CONFIDENCE: Set confidence score between 50% and 78%. This reflects visual assessment clarity, NEVER a probability of winning or financial guarantee. Never output 100%, 90%, or promise profit.
 6. UNCERTAINTIES & RISKS: Explicitly list missing or conflicting evidence in the uncertainty field, and 2 market risks in the risks field.
 7. Language: Output text strictly in ${isBn ? 'Bangla (বাংলা)' : 'English'}.
-8. Pair and timeframe: Identify from chart markings if visible, or fallback to "${requestedPair || 'EUR/USD'}" and "${requestedTimeframe || '5m'}".
+8. PAIR, TIMEFRAME AND MARKET TYPE: Read them ONLY from text visible on the screen (the asset name near the top of the chart, e.g. "USD/BDT", "EUR/USD (OTC)", and the chart timeframe or candle size, e.g. "M1", "1m", "5m"). Copy the pair exactly as written. If the pair or timeframe is not readable, output "${UNKNOWN_LABEL}" for it and say so in the uncertainty list; NEVER guess or default to a popular pair. Set marketType to "OTC" if the label says OTC, "REGULAR" if a readable pair has no OTC marking, otherwise "UNKNOWN". If the pair is "${UNKNOWN_LABEL}", the risk level must be at least "MEDIUM".
 9. PATTERN CHECKLIST (classic price-action concepts; only report what is clearly visible, never guess):
    - Trend context first: is price making higher highs/lows, lower highs/lows, or ranging? A pattern against the prevailing trend needs extra confirmation.
    - Single-candle signals: hammer / pin bar (long wick, small body at one end), shooting star, doji (tiny body = indecision), marubozu (almost no wicks = strong momentum).
@@ -328,7 +331,7 @@ CRITICAL INTEGRITY INSTRUCTIONS:
         },
         pair: {
           type: Type.STRING,
-          description: 'Asset pair symbol e.g. EUR/USD',
+          description: 'Asset pair exactly as shown on screen e.g. USD/BDT or EUR/USD (OTC); "Unknown" if not readable',
         },
         timeframe: {
           type: Type.STRING,
@@ -374,6 +377,10 @@ CRITICAL INTEGRITY INSTRUCTIONS:
           type: Type.ARRAY,
           items: { type: Type.STRING },
           description: 'One short line per recent visible candle, oldest to newest (max 10)',
+        },
+        marketType: {
+          type: Type.STRING,
+          description: 'Strictly "OTC", "REGULAR" or "UNKNOWN", from the on-screen asset label',
         },
         expiry: {
           type: Type.STRING,
@@ -464,7 +471,7 @@ CRITICAL INTEGRITY INSTRUCTIONS:
       for (const provider of getBackupProviders()) {
         try {
           const raw = await provider.run(cleanBase64, prompt);
-          parsedResult = normalizeResult(raw, requestedPair || 'EUR/USD', requestedTimeframe || '5m', expiry);
+          parsedResult = normalizeResult(raw, requestedPair || UNKNOWN_LABEL, requestedTimeframe || UNKNOWN_LABEL, expiry);
           usedModel = provider.name;
           break;
         } catch (err: any) {
@@ -479,8 +486,8 @@ CRITICAL INTEGRITY INSTRUCTIONS:
         id: String(Date.now()),
         signal: 'NO_TRADE',
         confidence: 50,
-        pair: requestedPair || 'EUR/USD',
-        timeframe: requestedTimeframe || '5m',
+        pair: requestedPair || UNKNOWN_LABEL,
+        timeframe: requestedTimeframe || UNKNOWN_LABEL,
         evidence: isBn
           ? ['এআই ভিশন সার্ভিসে সাময়িক উচ্চ লোড বা প্রতিক্রিয়াহীনতা', 'চার্ট পর্যবেক্ষণ সুরক্ষিতভাবে যাচাই করা যায়নি']
           : ['AI vision model temporarily experienced high demand or timeout', 'Chart observations could not be safely verified'],
