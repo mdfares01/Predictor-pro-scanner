@@ -273,6 +273,29 @@ fun ResultCardView(
             }
         }
 
+        // Independent real-data cross-check (regular forex pairs only)
+        if (result.dataCheck.isNotEmpty()) {
+            val checkColor = when (result.dataVerdict) {
+                "AGREE" -> SignalUp
+                "DISAGREE" -> SignalDown
+                else -> TextSecondary
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "Market data check",
+                color = TextPrimary,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            result.dataCheck.forEach { line ->
+                Row(modifier = Modifier.padding(vertical = 1.dp)) {
+                    Text(text = "• ", color = checkColor, fontSize = 12.sp)
+                    Text(text = line, color = TextSecondary, fontSize = 12.sp)
+                }
+            }
+        }
+
         // Visible Evidence / Analysis Summary
         val displayEvidence = if (result.evidence.isNotEmpty()) result.evidence else result.summary
         if (displayEvidence.isNotEmpty()) {
