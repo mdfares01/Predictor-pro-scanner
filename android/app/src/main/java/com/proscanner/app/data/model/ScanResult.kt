@@ -14,8 +14,8 @@ data class ScanResult(
     val id: String = System.currentTimeMillis().toString(),
     val signal: SignalType,
     val confidence: Int,
-    val pair: String = "EUR/USD",
-    val timeframe: String = "5m",
+    val pair: String = "Unknown",
+    val timeframe: String = "Unknown",
     val evidence: List<String> = emptyList(),
     val reasoning: String = "",
     val uncertainty: List<String> = emptyList(),
@@ -29,6 +29,7 @@ data class ScanResult(
     val riskLevel: String = "",
     val candleNotes: List<String> = emptyList(),
     val expiry: String = "",
+    val marketType: String = "",
     // Entered by the user after the trade ends: "", "WIN" or "LOSS". Never filled automatically.
     val outcome: String = ""
 ) {

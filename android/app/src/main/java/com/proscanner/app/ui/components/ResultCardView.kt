@@ -179,7 +179,12 @@ fun ResultCardView(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "${result.pair}  |  ${result.timeframe}",
+                text = buildString {
+                    append(result.pair)
+                    append("  |  ")
+                    append(result.timeframe)
+                    if (result.marketType == "OTC" && !result.pair.contains("OTC", ignoreCase = true)) append("  |  OTC")
+                },
                 color = TextPrimary,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 13.sp
