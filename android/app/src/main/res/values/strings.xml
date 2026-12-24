@@ -41,7 +41,7 @@
     <string name="perm_capture_desc">Requested per scan session; never cached</string>
     <string name="grant">Grant</string>
     <string name="ai_backend_section">AI &amp; Backend</string>
-    <string name="gemini_connection">Gemini AI Connection</string>
+    <string name="gemini_connection">AI Backend Connection</string>
     <string name="backend_server">Backend Server</string>
     <string name="app_preferences">App Preferences</string>
     <string name="button_style">Floating button style</string>
@@ -59,7 +59,7 @@
     <string name="close">Close</string>
     <string name="scanning_status">SCANNING…</string>
     <string name="scanning_desc">Analyzing chart patterns, trend, support &amp; resistance…</string>
-    <string name="powered_by_gemini">Powered by Gemini AI</string>
+    <string name="powered_by_gemini">AI-assisted. Not financial advice.</string>
 
     <!-- Results -->
     <string name="signal_ready">SIGNAL READY</string>

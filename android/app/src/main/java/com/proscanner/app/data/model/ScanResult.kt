@@ -24,7 +24,7 @@ data class ScanResult(
     val keyReason: String = "",
     val timestamp: Long = System.currentTimeMillis(),
     val disclaimer: String = "This is an AI analysis based on screenshot only. Not financial advice.",
-    val modelUsed: String = "gemini-3.8-flash",
+    val modelUsed: String = "",
     // Empty = not provided (older saved scans or older server)
     val riskLevel: String = "",
     val candleNotes: List<String> = emptyList(),
@@ -56,5 +56,5 @@ data class AnalysisRequest(
 data class BackendStatus(
     val connected: Boolean,
     val serverStatus: String,
-    val model: String = "gemini-3.8-flash"
+    val model: String = ""
 )
