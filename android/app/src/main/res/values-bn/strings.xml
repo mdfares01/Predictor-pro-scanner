@@ -14,7 +14,7 @@
     <string name="floating_button">ফ্লোটিং বোতাম</string>
     <string name="floating_button_desc">অন্য অ্যাপের উপরে প্রো বাটন চালু করুন</string>
     <string name="screen_capture">স্ক্রিন ক্যাপচার</string>
-    <string name="screen_capture_desc">প্রতিটি স্ক্যানের জন্য নতুন অনুমতি প্রয়োজন</string>
+    <string name="screen_capture_desc">একবার অনুমতি, প্যানেল বন্ধ না করা পর্যন্ত বহাল</string>
     <string name="active">সক্রিয়</string>
     <string name="not_active">নিষ্ক্রিয়</string>
     <string name="capture_active">ক্যাপচার সক্রিয়</string>

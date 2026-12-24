@@ -148,7 +148,20 @@ class FloatingScannerService : Service(), LifecycleOwner, SavedStateRegistryOwne
                     val promoted = startForegroundSafely(isCapturing = true)
                     Log.i(TAG, "[MediaProjection-FGS] Synchronous FGS promotion to MEDIA_PROJECTION: success=$promoted")
                     if (promoted) {
-                        executeScreenScan(resultCode, data)
+                        val started = screenCaptureManager?.startSession(resultCode, data) {
+                            // Session ended (user stopped sharing, or the system did): back to normal overlay mode
+                            Log.i(TAG, "[Session] Capture session ended; next scan will ask for permission again")
+                            startForegroundSafely(isCapturing = false)
+                        } ?: Result.failure(IllegalStateException("ScreenCaptureManager is not initialized."))
+                        if (started.isSuccess) {
+                            runScan()
+                        } else {
+                            repository.setCaptureActive(false)
+                            isScanning = false
+                            errorMessage = started.exceptionOrNull()?.localizedMessage
+                                ?: "Screen capture could not be started."
+                            startForegroundSafely(isCapturing = false)
+                        }
                     } else {
                         Log.e(TAG, "[MediaProjection-FGS] FGS promotion failed. Keeping overlay active without crashing.")
                         repository.setCaptureActive(false)
@@ -212,7 +225,7 @@ class FloatingScannerService : Service(), LifecycleOwner, SavedStateRegistryOwne
 
         return try {
             val notification = createNotification(
-                if (isCapturing) "Scanning screen with Gemini AI..." else "Floating PRO Scanner is Active",
+                if (isCapturing) "Screen capture is on. Close the panel to stop it." else "Floating PRO Scanner is Active",
                 isCapturing
             )
 
@@ -623,6 +636,12 @@ class FloatingScannerService : Service(), LifecycleOwner, SavedStateRegistryOwne
         errorMessage = null
         currentResult = null
 
+        // Permission already granted this session: scan immediately, no prompt.
+        if (screenCaptureManager?.isSessionActive == true) {
+            runScan()
+            return
+        }
+
         try {
             val intent = Intent(this, CaptureConsentActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
@@ -671,19 +690,16 @@ class FloatingScannerService : Service(), LifecycleOwner, SavedStateRegistryOwne
         }
     }
 
-    private fun executeScreenScan(resultCode: Int, data: Intent) {
+    private fun runScan() {
         scanJob?.cancel()
         scanJob = serviceScope.launch {
             try {
                 isScanning = true
                 errorMessage = null
 
-                Log.d(TAG, "[MediaProjection-FGS] Initiating screen capture through ScreenCaptureManager...")
-                val captureResult = screenCaptureManager?.captureScreenBase64(resultCode, data)
+                Log.d(TAG, "[Capture] Reading the current screen frame from the capture session...")
+                val captureResult = screenCaptureManager?.captureFrameBase64()
                     ?: Result.failure(IllegalStateException("ScreenCaptureManager is not initialized."))
-
-                // Revert FGS type back to standard overlay mode after capture completes
-                startForegroundSafely(isCapturing = false)
 
                 if (captureResult.isFailure) {
                     val captureErr = captureResult.exceptionOrNull()?.localizedMessage
@@ -709,15 +725,16 @@ class FloatingScannerService : Service(), LifecycleOwner, SavedStateRegistryOwne
             } catch (e: SecurityException) {
                 Log.e(TAG, "[MediaProjection-FGS] SecurityException during executeScreenScan: ${e.message}", e)
                 errorMessage = "Screen capture permission denied or restricted: ${e.localizedMessage ?: "SecurityException"}"
-                // DO NOT stopSelf()! Revert FGS type safely and keep overlay bubble alive
-                startForegroundSafely(isCapturing = false)
+                // DO NOT stopSelf(); keep the overlay bubble alive
+                if (screenCaptureManager?.isSessionActive != true) startForegroundSafely(isCapturing = false)
             } catch (e: Exception) {
                 Log.e(TAG, "[MediaProjection-FGS] Error during executeScreenScan: ${e.message}", e)
                 errorMessage = e.localizedMessage ?: "Unknown scanning error occurred."
-                startForegroundSafely(isCapturing = false)
+                if (screenCaptureManager?.isSessionActive != true) startForegroundSafely(isCapturing = false)
             } finally {
                 isScanning = false
-                repository.setCaptureActive(false)
+                // Capture stays "active" while the one-consent session is alive
+                repository.setCaptureActive(screenCaptureManager?.isSessionActive == true)
             }
         }
     }
@@ -726,12 +743,8 @@ class FloatingScannerService : Service(), LifecycleOwner, SavedStateRegistryOwne
         scanJob?.cancel()
         scanJob = null
         isScanning = false
-        repository.setCaptureActive(false)
-        try {
-            startForegroundSafely(isCapturing = false)
-        } catch (e: Exception) {
-            Log.w(TAG, "Error resetting foreground service in stopScan: ${e.message}")
-        }
+        // Only the analysis is cancelled; the capture permission stays valid for the next scan.
+        repository.setCaptureActive(screenCaptureManager?.isSessionActive == true)
     }
 
     private fun createNotification(contentText: String, isCapturing: Boolean): Notification {
@@ -755,7 +768,7 @@ class FloatingScannerService : Service(), LifecycleOwner, SavedStateRegistryOwne
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle(if (isCapturing) "Scanning Chart with Gemini AI" else "Floating PRO Scanner is Active")
+            .setContentTitle(if (isCapturing) "Screen capture active" else "Floating PRO Scanner is Active")
             .setContentText(contentText)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentIntent(pendingIntent)
@@ -766,6 +779,7 @@ class FloatingScannerService : Service(), LifecycleOwner, SavedStateRegistryOwne
     override fun onDestroy() {
         super.onDestroy()
         Log.d(TAG, "Destroying FloatingScannerService...")
+        screenCaptureManager?.stopSession()
         repository.setCaptureActive(false)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)

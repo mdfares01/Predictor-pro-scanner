@@ -14,7 +14,7 @@
     <string name="floating_button">Floating Button</string>
     <string name="floating_button_desc">Enable to show PRO button over other apps</string>
     <string name="screen_capture">Screen Capture</string>
-    <string name="screen_capture_desc">Fresh consent requested on each scan</string>
+    <string name="screen_capture_desc">Permission asked once, then kept until you close the panel</string>
     <string name="active">Active</string>
     <string name="not_active">Not Active</string>
     <string name="capture_active">Capture Active</string>

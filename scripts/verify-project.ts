@@ -527,8 +527,9 @@ async function runVerification() {
     const consentContent = fs.readFileSync(consentPath, 'utf-8');
     const serviceContent = fs.readFileSync(servicePath, 'utf-8');
     assert(
-      captureContent.includes('captureScreenBase64(resultCode: Int, data: Intent): Result<String>') &&
-      captureContent.includes('projectionStopped') &&
+      captureContent.includes('captureFrameBase64(): Result<String>') &&
+      captureContent.includes('fun startSession(resultCode: Int, data: Intent') &&
+      captureContent.includes('override fun onStop()') &&
       captureContent.includes('Result.failure'),
       'ScreenCaptureManager returns explicit Result<String> and handles MediaProjection stop',
       'Screen Capture',
