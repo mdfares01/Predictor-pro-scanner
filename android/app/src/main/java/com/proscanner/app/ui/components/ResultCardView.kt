@@ -25,6 +25,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
+import com.proscanner.app.data.model.ScanStats
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,7 +57,9 @@ import com.proscanner.app.ui.theme.TextSecondary
 fun ResultCardView(
     result: ScanResult,
     modifier: Modifier = Modifier,
-    onOutcome: ((String) -> Unit)? = null
+    onOutcome: ((String) -> Unit)? = null,
+    history: List<ScanResult> = emptyList(),
+    showLiveAge: Boolean = false
 ) {
     val signalColor = when (result.signal) {
         SignalType.UP -> SignalUp
@@ -189,6 +198,46 @@ fun ResultCardView(
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 13.sp
             )
+        }
+
+        // Discipline guards, only for a directional signal
+        if (result.signal != SignalType.NO_TRADE) {
+            val warnings = mutableListOf<String>()
+            if (showLiveAge) {
+                var ageSec by remember(result.id) { mutableStateOf(((System.currentTimeMillis() - result.timestamp) / 1000).toInt()) }
+                LaunchedEffect(result.id) {
+                    while (true) {
+                        delay(5000)
+                        ageSec = ((System.currentTimeMillis() - result.timestamp) / 1000).toInt()
+                    }
+                }
+                if (ageSec > ScanStats.STALE_SECONDS) {
+                    warnings += "This signal is ${ageSec}s old. Price has moved on; scan again before trading."
+                }
+            }
+            val others = history.filter { it.id != result.id }
+            val streak = ScanStats.lossStreak(others)
+            if (streak >= ScanStats.STREAK_LIMIT) {
+                warnings += "You recorded $streak losses in a row. Stop for now; chasing losses is the fastest way to lose more."
+            }
+            ScanStats.pastRate(others, result.expiry, result.riskLevel)?.let { g ->
+                if (g.rate < ScanStats.WEAK_RATE) {
+                    warnings += "Your own past results for ${g.label}: ${g.rate}% won (${g.wins}/${g.total}). That is not enough to profit."
+                }
+            }
+            warnings.forEach { w ->
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "⚠ $w",
+                    color = SignalNeutral,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .border(1.dp, SignalNeutral.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                        .padding(8.dp)
+                )
+            }
         }
 
         // The user records the real result themselves after the trade ends (never filled automatically)

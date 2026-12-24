@@ -475,12 +475,14 @@ class FloatingScannerService : Service(), LifecycleOwner, SavedStateRegistryOwne
             setContent {
                 FloatingPROScannerTheme {
                     val selectedExpiry by repository.expiry.collectAsState()
+                    val historyScans by repository.recentScans.collectAsState()
                     FloatingPanelOverlayContent(
                         selectedExpiry = selectedExpiry,
                         expiryOptions = ScannerRepository.EXPIRY_OPTIONS,
                         onExpirySelected = { repository.setExpiry(it) },
                         isScanning = isScanning,
                         scanResult = currentResult,
+                        history = historyScans,
                         onOutcome = { outcome ->
                             currentResult?.let { r ->
                                 repository.setOutcome(r.id, outcome)

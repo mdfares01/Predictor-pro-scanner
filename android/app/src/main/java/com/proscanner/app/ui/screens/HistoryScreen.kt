@@ -165,7 +165,8 @@ fun HistoryScreen(
                             Spacer(modifier = Modifier.height(8.dp))
                             ResultCardView(
                                 result = scans.firstOrNull { it.id == scan.id } ?: scan,
-                                onOutcome = { outcome -> onOutcome(scan.id, outcome) }
+                                onOutcome = { outcome -> onOutcome(scan.id, outcome) },
+                                history = scans
                             )
                         }
                     }
