@@ -2,6 +2,7 @@ import express, { Request, Response } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, Type, ThinkingLevel } from '@google/genai';
+import { applyMarketCheck } from './marketData';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -523,6 +524,17 @@ CRITICAL INTEGRITY INSTRUCTIONS:
     }
     if (!parsedResult.keyReason) {
       parsedResult.keyReason = parsedResult.reasoning || '';
+    }
+
+    // Optional independent check against real candles (regular forex pairs only; needs TWELVE_DATA_API_KEY)
+    const dataKey = (process.env.TWELVE_DATA_API_KEY || '').trim();
+    const check = await applyMarketCheck(parsedResult, dataKey);
+    parsedResult.dataCheck = check.dataCheck;
+    parsedResult.dataVerdict = check.dataVerdict;
+    if (check.dataVerdict === 'DISAGREE' && parsedResult.signal !== 'NO_TRADE') {
+      parsedResult.signal = 'NO_TRADE';
+      parsedResult.riskLevel = 'HIGH';
+      parsedResult.keyReason = 'Real market data contradicts the chart reading, so the signal was changed to NO_TRADE.';
     }
 
     res.setHeader('Content-Type', 'application/json');

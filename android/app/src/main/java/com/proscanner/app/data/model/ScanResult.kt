@@ -30,6 +30,9 @@ data class ScanResult(
     val candleNotes: List<String> = emptyList(),
     val expiry: String = "",
     val marketType: String = "",
+    // Independent real-candle cross-check done by the server (empty when not available)
+    val dataCheck: List<String> = emptyList(),
+    val dataVerdict: String = "",
     // Entered by the user after the trade ends: "", "WIN" or "LOSS". Never filled automatically.
     val outcome: String = ""
 ) {
