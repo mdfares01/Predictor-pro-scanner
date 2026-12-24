@@ -93,6 +93,11 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#05080A] text-slate-100 flex flex-col antialiased selection:bg-[#00F59B] selection:text-black">
       
+      {/* Honesty banner: this web page is a design preview, not the real analyzer */}
+      <div className="bg-[#2A2208] border-b border-[#6B5A12] text-[#FFD84D] text-xs text-center px-4 py-2 font-semibold">
+        DESIGN PREVIEW ONLY: every signal, chart, percentage and history item on this web page is sample data, not real analysis. Real scans happen only in the Android app.
+      </div>
+
       {/* Top Main Navigation Header */}
       <header className="border-b border-[#141C24] bg-[#070B0E]/90 backdrop-blur-md sticky top-0 z-50 px-4 lg:px-8 py-3">
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-3">

@@ -425,7 +425,7 @@ fun FloatingPanelOverlayContent(
             } else {
                 // Idle prompt
                 Text(
-                    text = "Tap 'Scan' to capture chart and analyze with Gemini AI.",
+                    text = "Tap 'Scan' to read the chart on your screen with AI.",
                     color = TextSecondary,
                     fontSize = 12.sp,
                     textAlign = TextAlign.Center,

@@ -41,7 +41,7 @@
     <string name="perm_capture_desc">প্রতি স্ক্যান সেশনে অনুরোধ করা হয়; সংরক্ষণ করা হয় না</string>
     <string name="grant">অনুমতি দিন</string>
     <string name="ai_backend_section">এআই ও ব্যাকএন্ড</string>
-    <string name="gemini_connection">জেমিনি এআই সংযোগ</string>
+    <string name="gemini_connection">এআই ব্যাকএন্ড সংযোগ</string>
     <string name="backend_server">ব্যাকএন্ড সার্ভার</string>
     <string name="app_preferences">অ্যাপ পছন্দসমূহ</string>
     <string name="button_style">ফ্লোটিং বাটন স্টাইল</string>
@@ -59,7 +59,7 @@
     <string name="close">বন্ধ</string>
     <string name="scanning_status">স্ক্যান চলছে…</string>
     <string name="scanning_desc">চার্ট প্যাটার্ন, ট্রেন্ড, সাপোর্ট ও রেজিস্ট্যান্স বিশ্লেষণ হচ্ছে…</string>
-    <string name="powered_by_gemini">জেমিনি এআই দ্বারা চালিত</string>
+    <string name="powered_by_gemini">এআই-সহায়তায় বিশ্লেষণ। আর্থিক পরামর্শ নয়।</string>
 
     <!-- Results -->
     <string name="signal_ready">সিগন্যাল প্রস্তুত</string>

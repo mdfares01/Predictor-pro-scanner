@@ -240,42 +240,12 @@ app.post('/api/analyze', protectAnalyze, async (req: Request, res: Response) => 
 
     const apiKey = getGeminiKey();
 
-    // If GEMINI_API_KEY is not configured on the server, return honest NO_TRADE without fabricating random signals
+    // No AI key at all: report an error. Never return a made-up analysis card.
     if (!apiKey && getBackupProviders().length === 0) {
-      res.setHeader('Content-Type', 'application/json');
-      res.json({
-        id: String(Date.now()),
-        signal: 'NO_TRADE',
-        confidence: 50,
-        pair: requestedPair || UNKNOWN_LABEL,
-        timeframe: requestedTimeframe || UNKNOWN_LABEL,
-        summary: isBn
-          ? [
-              'সার্ভারে জেমিনি এআই কি (API Key) কনফিগার করা নেই',
-              'সরাসরি এআই ভিশন বিশ্লেষণ ছাড়া সিগন্যাল তৈরি কঠোরভাবে নিষিদ্ধ',
-              'আসল চার্ট মূল্যায়নের জন্য ব্যাকএন্ডে API কি যোগ করুন',
-            ]
-          : [
-              'Gemini AI API key is not configured on the backend server',
-              'Fabricating simulated trading signals without live vision evaluation is prohibited',
-              'Add GEMINI_API_KEY in the server secrets to enable live vision chart scanning',
-            ],
-        risks: isBn
-          ? [
-              'লাইভ এআই মডেল অ্যাক্সেস ছাড়া কোনো দিকনির্দেশনা নির্ধারণ সম্ভব নয়',
-              'কাল্পনিক সিগন্যালের ভিত্তিতে ট্রেডিং অত্যন্ত ঝুঁকিপূর্ণ',
-            ]
-          : [
-              'Chart direction cannot be determined without live model access',
-              'Trading on unverified assumptions carries high risk of financial loss',
-            ],
-        keyReason: isBn
-          ? 'সার্ভারে এআই কি অনুপস্থিত — কোনো সিগন্যাল অনুমান করা হয়নি'
-          : 'Backend AI credentials unconfigured — strictly refusing fabricated signals',
-        timestamp: Date.now(),
-        disclaimer: isBn
-          ? 'এটি শুধুমাত্র ভিজ্যুয়াল পর্যবেক্ষণ। কোনো আর্থিক পরামর্শ বা জয়ের নিশ্চয়তা নয়।'
-          : 'Observational visual interpretation only. Not financial advice. No profit guarantee.',
+      res.status(503).json({
+        error: isBn
+          ? 'সার্ভারে কোনো এআই কি কনফিগার করা নেই, তাই চার্ট বিশ্লেষণ করা যাচ্ছে না।'
+          : 'No AI key is configured on the server, so the chart cannot be analyzed.',
       });
       return;
     }
@@ -295,7 +265,7 @@ app.post('/api/analyze', protectAnalyze, async (req: Request, res: Response) => 
     const prompt = `You are a professional, objective technical chart analyst examining a user-authorized trading screenshot.
 CRITICAL INTEGRITY INSTRUCTIONS:
 1. DETECT CHART: First determine if a valid candlestick chart (or bar chart) is visible in the image. If the image is blank, blurry, cropped, dark, decorative simulator candles, or missing price/candlestick context, you MUST return signal "NO_TRADE" and state that no readable chart was detected.
-2. OBSERVABLE EVIDENCE: State concrete visual observations visible in the image (e.g. "Series of consecutive green bullish candles testing 1.0855 level", "Long upper shadow rejection candle formed at resistance", "Moving averages flat and tangled in narrow range").
+2. OBSERVABLE EVIDENCE: State concrete visual observations visible in the image (e.g. "several consecutive green candles pushing into a level where price reversed before", "long upper wick rejection at a visible resistance", "moving averages flat and tangled in a narrow range"). Never quote a price number you cannot read on the screen.
 3. DIRECTIONAL BIAS:
    - Only return "UP" if there is unambiguous bullish momentum bouncing from verified support with bullish price action.
    - Only return "DOWN" if there is unambiguous bearish rejection at verified resistance with bearish confirmation.
@@ -482,36 +452,13 @@ CRITICAL INTEGRITY INSTRUCTIONS:
     }
 
     if (!parsedResult) {
-      console.warn('All vision models unavailable, returning honest NO_TRADE assessment without fabricating');
-      parsedResult = {
-        id: String(Date.now()),
-        signal: 'NO_TRADE',
-        confidence: 50,
-        pair: requestedPair || UNKNOWN_LABEL,
-        timeframe: requestedTimeframe || UNKNOWN_LABEL,
-        evidence: isBn
-          ? ['এআই ভিশন সার্ভিসে সাময়িক উচ্চ লোড বা প্রতিক্রিয়াহীনতা', 'চার্ট পর্যবেক্ষণ সুরক্ষিতভাবে যাচাই করা যায়নি']
-          : ['AI vision model temporarily experienced high demand or timeout', 'Chart observations could not be safely verified'],
-        reasoning: isBn
-          ? 'আপস্ট্রিম এআই মডেল সাময়িক অনুপলব্ধ থাকায় কোনো সিগন্যাল তৈরি করা হয়নি। কাল্পনিক ট্রেড এড়াতে NO_TRADE সুপারিশ করা হলো।'
-          : 'Upstream AI model was temporarily unavailable. Strictly refusing to fabricate unverified signals.',
-        uncertainty: isBn
-          ? ['লাইভ এআই ভিশন মডেল মূল্যায়ন অনুপলব্ধ', 'ক্যান্ডেলস্টিক প্যাটার্ন যাচাই করা যায়নি']
-          : ['Live vision evaluation unavailable', 'Candlestick patterns could not be verified'],
-        summary: isBn
-          ? ['এআই মডেল সাময়িক অনুপলব্ধ', 'কোনো কাল্পনিক সিগন্যাল তৈরি করা হয়নি', 'কয়েক সেকেন্ড পর আবার স্ক্যান করুন']
-          : ['AI model temporarily busy', 'No fabricated signal generated', 'Please retry scanning in a few seconds'],
-        risks: isBn
-          ? ['অযাচাইকৃত অবস্থায় ট্রেড করা অত্যন্ত ঝুঁকিপূর্ণ', 'বাজারের অস্থিরতা অব্যাহত থাকতে পারে']
-          : ['Trading without verified vision assessment carries extreme risk', 'Market volatility may persist'],
-        keyReason: isBn
-          ? 'সার্ভিস সাময়িক ব্যস্ত — নিরাপদ NO_TRADE বজায় রাখা হয়েছে'
-          : 'Vision service busy — safe NO_TRADE retained',
-        disclaimer: isBn
-          ? 'এটি শুধুমাত্র ভিজ্যুয়াল পর্যবেক্ষণ। কোনো আর্থিক পরামর্শ বা জয়ের নিশ্চয়তা নয়।'
-          : 'Observational visual interpretation only. Not financial advice. No profit guarantee.',
-      };
-      usedModel = 'fallback-safety';
+      console.warn('All vision models unavailable; returning an error instead of an invented result');
+      res.status(503).json({
+        error: isBn
+          ? 'এআই সার্ভিস এই মুহূর্তে ব্যস্ত বা অনুপলব্ধ। কয়েক সেকেন্ড পর আবার স্ক্যান করুন।'
+          : 'The AI service is busy or unavailable right now. Please scan again in a few seconds.',
+      });
+      return;
     }
 
     parsedResult.id = String(Date.now());
