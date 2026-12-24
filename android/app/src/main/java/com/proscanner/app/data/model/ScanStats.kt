@@ -20,6 +20,35 @@ data class ScanStats(
         const val MIN_RESULTS = 20
         const val MIN_GROUP = 10
 
+        const val STREAK_LIMIT = 3
+        const val STALE_SECONDS = 30
+        const val WEAK_RATE = 55
+
+        /** scans are newest first. Counts consecutive recorded losses from the most recent recorded trade. */
+        fun lossStreak(scans: List<ScanResult>): Int {
+            var n = 0
+            for (s in scans) {
+                if (s.signal == SignalType.NO_TRADE) continue
+                when (s.outcome) {
+                    ScanResult.OUTCOME_LOSS -> n++
+                    ScanResult.OUTCOME_WIN -> return n
+                    else -> continue   // not recorded yet: skip
+                }
+            }
+            return n
+        }
+
+        /** The user's own past win rate for the same duration + risk level, only when there are enough results. */
+        fun pastRate(scans: List<ScanResult>, expiry: String, risk: String): OutcomeGroup? {
+            if (expiry.isBlank() || risk.isBlank()) return null
+            val same = scans.filter {
+                it.signal != SignalType.NO_TRADE && it.expiry == expiry && it.riskLevel == risk &&
+                    (it.outcome == ScanResult.OUTCOME_WIN || it.outcome == ScanResult.OUTCOME_LOSS)
+            }
+            if (same.size < MIN_GROUP) return null
+            return OutcomeGroup("$expiry/$risk", same.count { it.outcome == ScanResult.OUTCOME_WIN }, same.size)
+        }
+
         fun from(scans: List<ScanResult>): ScanStats {
             val trades = scans.filter { it.signal != SignalType.NO_TRADE }
             val done = trades.filter { it.outcome == ScanResult.OUTCOME_WIN || it.outcome == ScanResult.OUTCOME_LOSS }
