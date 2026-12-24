@@ -48,6 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class FloatingScannerService : Service(), LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner {
@@ -483,6 +484,7 @@ class FloatingScannerService : Service(), LifecycleOwner, SavedStateRegistryOwne
                         isScanning = isScanning,
                         scanResult = currentResult,
                         history = historyScans,
+                        resultAgeStartMs = resultReceivedAt,
                         onOutcome = { outcome ->
                             currentResult?.let { r ->
                                 repository.setOutcome(r.id, outcome)
@@ -692,6 +694,15 @@ class FloatingScannerService : Service(), LifecycleOwner, SavedStateRegistryOwne
         }
     }
 
+    /** Local clock time when the current result arrived (the phone clock is the only one we can trust for "age"). */
+    private var resultReceivedAt: Long = 0L
+
+    private fun setOverlayVisible(visible: Boolean) {
+        val v = if (visible) View.VISIBLE else View.INVISIBLE
+        panelView?.visibility = v
+        bubbleView?.visibility = v
+    }
+
     private fun runScan() {
         scanJob?.cancel()
         scanJob = serviceScope.launch {
@@ -700,8 +711,16 @@ class FloatingScannerService : Service(), LifecycleOwner, SavedStateRegistryOwne
                 errorMessage = null
 
                 Log.d(TAG, "[Capture] Reading the current screen frame from the capture session...")
-                val captureResult = screenCaptureManager?.captureFrameBase64()
-                    ?: Result.failure(IllegalStateException("ScreenCaptureManager is not initialized."))
+                // Hide our own panel/bubble for a moment so the AI sees only the chart, never our
+                // previous result text. The hidden state changes the screen, which produces a fresh frame.
+                setOverlayVisible(false)
+                val captureResult = try {
+                    delay(350)
+                    screenCaptureManager?.captureFrameBase64()
+                        ?: Result.failure(IllegalStateException("ScreenCaptureManager is not initialized."))
+                } finally {
+                    setOverlayVisible(true)
+                }
 
                 if (captureResult.isFailure) {
                     val captureErr = captureResult.exceptionOrNull()?.localizedMessage
@@ -717,6 +736,7 @@ class FloatingScannerService : Service(), LifecycleOwner, SavedStateRegistryOwne
                 Log.d(TAG, "[Analysis] Sending chart screenshot to Gemini backend proxy...")
                 val analysisResult = repository.analyzeChartScreenshot(base64Image)
                 if (analysisResult.isSuccess) {
+                    resultReceivedAt = System.currentTimeMillis()
                     currentResult = analysisResult.getOrThrow()
                     Log.i(TAG, "[Analysis] Scan analysis succeeded: ${currentResult?.signal} (${currentResult?.confidence}%)")
                 } else {

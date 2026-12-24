@@ -65,6 +65,7 @@ fun FloatingPanelOverlayContent(
     scanResult: ScanResult?,
     onOutcome: (String) -> Unit,
     history: List<ScanResult>,
+    resultAgeStartMs: Long,
     errorMessage: String?,
     onScanClick: () -> Unit,
     onStopClick: () -> Unit,
@@ -371,7 +372,7 @@ fun FloatingPanelOverlayContent(
                 }
             } else if (scanResult != null) {
                 // Analysis Result display
-                ResultCardView(result = scanResult, onOutcome = onOutcome, history = history, showLiveAge = true)
+                ResultCardView(result = scanResult, onOutcome = onOutcome, history = history, showLiveAge = true, ageStartMs = resultAgeStartMs)
             } else if (errorMessage != null) {
                 // Error card with clear, tactile Retry button
                 val retryInteraction = remember { MutableInteractionSource() }

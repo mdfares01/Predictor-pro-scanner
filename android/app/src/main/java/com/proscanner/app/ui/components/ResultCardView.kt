@@ -59,7 +59,8 @@ fun ResultCardView(
     modifier: Modifier = Modifier,
     onOutcome: ((String) -> Unit)? = null,
     history: List<ScanResult> = emptyList(),
-    showLiveAge: Boolean = false
+    showLiveAge: Boolean = false,
+    ageStartMs: Long = 0L
 ) {
     val signalColor = when (result.signal) {
         SignalType.UP -> SignalUp
@@ -204,11 +205,13 @@ fun ResultCardView(
         if (result.signal != SignalType.NO_TRADE) {
             val warnings = mutableListOf<String>()
             if (showLiveAge) {
-                var ageSec by remember(result.id) { mutableStateOf(((System.currentTimeMillis() - result.timestamp) / 1000).toInt()) }
+                // Age is measured on the phone's own clock from when the result arrived (server and phone clocks can differ)
+                val startMs = if (ageStartMs > 0L) ageStartMs else remember(result.id) { System.currentTimeMillis() }
+                var ageSec by remember(result.id) { mutableStateOf(((System.currentTimeMillis() - startMs) / 1000).toInt().coerceAtLeast(0)) }
                 LaunchedEffect(result.id) {
                     while (true) {
                         delay(5000)
-                        ageSec = ((System.currentTimeMillis() - result.timestamp) / 1000).toInt()
+                        ageSec = ((System.currentTimeMillis() - startMs) / 1000).toInt().coerceAtLeast(0)
                     }
                 }
                 if (ageSec > ScanStats.STALE_SECONDS) {
