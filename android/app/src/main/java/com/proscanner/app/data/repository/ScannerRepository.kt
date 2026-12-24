@@ -22,7 +22,7 @@ class ScannerRepository(
         val EXPIRY_OPTIONS = listOf("1m", "2m", "3m", "5m", "15m")
         const val DEFAULT_EXPIRY = "2m"
         private const val KEY_HISTORY = "scan_history_json"
-        private const val MAX_HISTORY = 21
+        private const val MAX_HISTORY = 150
         private val historyJson = Json { ignoreUnknownKeys = true }
 
         val shared: ScannerRepository by lazy { ScannerRepository() }
@@ -98,6 +98,18 @@ class ScannerRepository(
         val safe = if (value in EXPIRY_OPTIONS) value else DEFAULT_EXPIRY
         _expiry.value = safe
         prefs?.edit()?.putString(KEY_EXPIRY, safe)?.apply()
+    }
+
+    /** Records the user's own win/loss entry for a scan ("" clears it). Persisted with the history. */
+    fun setOutcome(scanId: String, outcome: String) {
+        val safe = if (outcome == ScanResult.OUTCOME_WIN || outcome == ScanResult.OUTCOME_LOSS) outcome else ""
+        _recentScans.value = _recentScans.value.map { if (it.id == scanId) it.copy(outcome = safe) else it }
+        try {
+            prefs?.edit()?.putString(
+                KEY_HISTORY,
+                historyJson.encodeToString(ListSerializer(ScanResult.serializer()), _recentScans.value)
+            )?.apply()
+        } catch (_: Exception) { /* best-effort */ }
     }
 
     fun setLanguage(lang: String) {

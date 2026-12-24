@@ -468,6 +468,12 @@ class FloatingScannerService : Service(), LifecycleOwner, SavedStateRegistryOwne
                         onExpirySelected = { repository.setExpiry(it) },
                         isScanning = isScanning,
                         scanResult = currentResult,
+                        onOutcome = { outcome ->
+                            currentResult?.let { r ->
+                                repository.setOutcome(r.id, outcome)
+                                currentResult = r.copy(outcome = outcome)
+                            }
+                        },
                         errorMessage = errorMessage,
                         onScanClick = { triggerScanRequest() },
                         onStopClick = { stopScan() },

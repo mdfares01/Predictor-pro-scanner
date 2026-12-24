@@ -249,6 +249,7 @@ fun MainAppNavHost(
         composable("history") {
             HistoryScreen(
                 scans = recentScans,
+                onOutcome = { id, outcome -> viewModel.setOutcome(id, outcome) },
                 onNavigateBack = { navController.popBackStack() }
             )
         }

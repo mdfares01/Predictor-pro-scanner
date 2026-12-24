@@ -56,6 +56,10 @@ class ScannerViewModel(
         _isOverlayGranted.value = granted
     }
 
+    fun setOutcome(scanId: String, outcome: String) {
+        repository.setOutcome(scanId, outcome)
+    }
+
     fun toggleLanguage() {
         repository.setLanguage(if (repository.language.value == "en") "bn" else "en")
     }
