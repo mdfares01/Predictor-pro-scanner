@@ -23,7 +23,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
-import java.util.concurrent.atomic.AtomicBoolean
 
 class ScreenCaptureManager(
     private val context: Context,
@@ -62,162 +61,191 @@ class ScreenCaptureManager(
         }
     }
 
-    suspend fun captureScreenBase64(resultCode: Int, data: Intent): Result<String> = withContext(Dispatchers.IO) {
-        onCaptureActiveChanged(false)
+    // --- One-consent capture session ---------------------------------------------------------
+    // Android allows ONE VirtualDisplay per consent. Instead of asking for consent on every scan,
+    // the session keeps that single VirtualDisplay alive and holds the most recent frame; each scan
+    // just encodes that frame. The session ends when the user closes the panel, taps Android's
+    // "stop sharing", or the system stops the projection. After that the next scan asks again.
+
+    private val lock = Any()
+    private var mediaProjection: MediaProjection? = null
+    private var virtualDisplay: VirtualDisplay? = null
+    private var imageReader: ImageReader? = null
+    private var imageThread: android.os.HandlerThread? = null
+    private var imageHandler: Handler? = null
+    private var latestImage: Image? = null
+    private var readerWidth = 0
+    private var readerHeight = 0
+    private var projectionCallback: MediaProjection.Callback? = null
+
+    val isSessionActive: Boolean
+        get() = synchronized(lock) { mediaProjection != null && virtualDisplay != null }
+
+    /** Starts the session from a fresh consent result. Must run while the FGS has type mediaProjection. */
+    fun startSession(resultCode: Int, data: Intent, onSessionEnded: () -> Unit): Result<Unit> {
+        stopSession(notify = false)
         updateScreenDimensions()
-        val projectionManager =
-            context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as? MediaProjectionManager
-        if (projectionManager == null) {
-            Log.e(TAG, "MediaProjectionManager is null")
-            return@withContext Result.failure(IllegalStateException("MediaProjection service is unavailable on this device."))
-        }
-
-        var mediaProjection: MediaProjection? = null
-        var virtualDisplay: VirtualDisplay? = null
-        var imageReader: ImageReader? = null
-        var projectionCallback: MediaProjection.Callback? = null
-        val projectionStopped = AtomicBoolean(false)
-
-        try {
-            Log.d(TAG, "[ScreenCapture] Calling projectionManager.getMediaProjection(resultCode, data)...")
-            mediaProjection = projectionManager.getMediaProjection(resultCode, data)
-            if (mediaProjection == null) {
-                Log.e(TAG, "[ScreenCapture] projectionManager.getMediaProjection returned null!")
-                return@withContext Result.failure(SecurityException("Screen capture permission was denied or expired. Please grant capture permission again."))
-            }
-            Log.i(TAG, "[ScreenCapture] getMediaProjection succeeded, registering callback...")
-
-            // Android 14+ requires registering callback BEFORE creating any VirtualDisplay
-            val mainHandler = Handler(Looper.getMainLooper())
-            projectionCallback = object : MediaProjection.Callback() {
+        val manager = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as? MediaProjectionManager
+            ?: return Result.failure(IllegalStateException("MediaProjection service is unavailable on this device."))
+        return try {
+            val projection = manager.getMediaProjection(resultCode, data)
+                ?: return Result.failure(SecurityException("Screen capture permission was denied or expired. Please grant it again."))
+            val callback = object : MediaProjection.Callback() {
                 override fun onStop() {
-                    projectionStopped.set(true)
+                    Log.i(TAG, "[Session] MediaProjection stopped by system or user")
+                    releaseResources()
                     onCaptureActiveChanged(false)
-                    Log.i(TAG, "[ScreenCapture] MediaProjection session stopped by system or callback")
+                    onSessionEnded()
                 }
             }
-            mediaProjection.registerCallback(projectionCallback, mainHandler)
-
-            imageReader = ImageReader.newInstance(
-                screenWidth,
-                screenHeight,
-                PixelFormat.RGBA_8888,
-                2
-            )
-
-            Log.d(TAG, "[ScreenCapture] Creating virtualDisplay ${screenWidth}x${screenHeight} density=$screenDensity...")
-            virtualDisplay = mediaProjection.createVirtualDisplay(
-                "ScreenScannerCapture",
-                screenWidth,
-                screenHeight,
-                screenDensity,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-                imageReader.surface,
-                null,
-                null
-            )
+            // Android 14+: callback must be registered before createVirtualDisplay
+            projection.registerCallback(callback, Handler(Looper.getMainLooper()))
+            synchronized(lock) {
+                mediaProjection = projection
+                projectionCallback = callback
+                imageThread = android.os.HandlerThread("ScanFrames").also { it.start() }
+                imageHandler = Handler(imageThread!!.looper)
+                val reader = newReader(screenWidth, screenHeight)
+                imageReader = reader
+                readerWidth = screenWidth
+                readerHeight = screenHeight
+                virtualDisplay = projection.createVirtualDisplay(
+                    "ScreenScannerCapture",
+                    screenWidth,
+                    screenHeight,
+                    screenDensity,
+                    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                    reader.surface,
+                    null,
+                    null
+                )
+            }
             if (virtualDisplay == null) {
-                onCaptureActiveChanged(false)
-                return@withContext Result.failure(IllegalStateException("Failed to create VirtualDisplay for screen capture."))
+                stopSession(notify = true)
+                return Result.failure(IllegalStateException("Failed to create VirtualDisplay for screen capture."))
             }
-            if (!projectionStopped.get()) {
-                onCaptureActiveChanged(true)
-            }
-            Log.i(TAG, "[ScreenCapture] VirtualDisplay created successfully; Capture Active")
+            onCaptureActiveChanged(true)
+            Log.i(TAG, "[Session] Capture session started ${screenWidth}x$screenHeight")
+            Result.success(Unit)
+        } catch (e: SecurityException) {
+            stopSession(notify = true)
+            Result.failure(SecurityException("Screen capture permission denied or revoked by Android (${e.localizedMessage ?: "SecurityException"})."))
+        } catch (e: Exception) {
+            stopSession(notify = true)
+            Result.failure(IllegalStateException("Screen capture failed: ${e.localizedMessage ?: e.javaClass.simpleName}"))
+        }
+    }
 
-            // Short frame render pause for surface buffer swap
-            delay(280)
-
-            var acquiredImage: Image? = null
-            for (attempt in 1..6) {
-                if (projectionStopped.get()) {
-                    return@withContext Result.failure(IllegalStateException("Screen capture session was stopped before a frame could be captured."))
+    // Keeps only the newest frame (older ones are closed) so a static screen still has a frame to read.
+    private fun newReader(w: Int, h: Int): ImageReader {
+        val reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 3)
+        reader.setOnImageAvailableListener({ r ->
+            synchronized(lock) {
+                val img = try { r.acquireLatestImage() } catch (_: Exception) { null }
+                if (img != null) {
+                    latestImage?.close()
+                    latestImage = img
                 }
-                acquiredImage = imageReader.acquireLatestImage()
-                if (acquiredImage != null) break
-                delay(120)
             }
+        }, imageHandler)
+        return reader
+    }
 
-            if (acquiredImage != null) {
+    // If the screen rotated since the session started, resize the display and swap the reader.
+    private fun ensureSizeMatches() {
+        updateScreenDimensions()
+        synchronized(lock) {
+            val vd = virtualDisplay ?: return
+            if (screenWidth == readerWidth && screenHeight == readerHeight) return
+            val oldReader = imageReader
+            latestImage?.close()
+            latestImage = null
+            val reader = newReader(screenWidth, screenHeight)
+            vd.resize(screenWidth, screenHeight, screenDensity)
+            vd.surface = reader.surface
+            imageReader = reader
+            readerWidth = screenWidth
+            readerHeight = screenHeight
+            try { oldReader?.close() } catch (_: Exception) {}
+            Log.i(TAG, "[Session] Display size changed; capture resized to ${screenWidth}x$screenHeight")
+        }
+    }
+
+    /** Encodes the newest frame of the running session as a JPEG (base64). No consent prompt. */
+    suspend fun captureFrameBase64(): Result<String> = withContext(Dispatchers.IO) {
+        if (!isSessionActive) {
+            return@withContext Result.failure(IllegalStateException("Screen capture is not active."))
+        }
+        try {
+            ensureSizeMatches()
+            // Allow a moment for the first frame (right after start or a resize)
+            var attempts = 0
+            while (attempts < 15 && synchronized(lock) { latestImage == null }) {
+                if (!isSessionActive) {
+                    return@withContext Result.failure(IllegalStateException("Screen capture session was stopped."))
+                }
+                delay(100)
+                attempts++
+            }
+            synchronized(lock) {
+                val image = latestImage
+                    ?: return@withContext Result.failure(IllegalStateException("No screen frame was produced yet. Please try again."))
+                val w = readerWidth
+                val h = readerHeight
+                val plane = image.planes[0]
+                val pixelStride = plane.pixelStride
+                if (pixelStride <= 0) {
+                    return@withContext Result.failure(IllegalStateException("Invalid image buffer pixel stride received during capture."))
+                }
+                val rowPadding = (plane.rowStride - pixelStride * w).coerceAtLeast(0)
                 var bitmap: Bitmap? = null
                 var cropped: Bitmap? = null
                 try {
-                    val planes = acquiredImage.planes
-                    val buffer: ByteBuffer = planes[0].buffer
-                    val pixelStride = planes[0].pixelStride
-                    val rowStride = planes[0].rowStride
-                    if (pixelStride <= 0) {
-                        return@withContext Result.failure(IllegalStateException("Invalid image buffer pixel stride received during capture."))
+                    bitmap = Bitmap.createBitmap(w + rowPadding / pixelStride, h, Bitmap.Config.ARGB_8888)
+                    bitmap.copyPixelsFromBuffer(plane.buffer)
+                    cropped = Bitmap.createBitmap(bitmap, 0, 0, w, h)
+                    val out = ByteArrayOutputStream()
+                    val ok = cropped.compress(Bitmap.CompressFormat.JPEG, 85, out)
+                    val bytes = out.toByteArray()
+                    if (!ok || bytes.isEmpty()) {
+                        Result.failure(IllegalStateException("Captured screen frame could not be encoded."))
+                    } else {
+                        Log.i(TAG, "[Session] Frame encoded: ${bytes.size} bytes")
+                        Result.success(Base64.encodeToString(bytes, Base64.NO_WRAP))
                     }
-                    val rowPadding = (rowStride - pixelStride * screenWidth).coerceAtLeast(0)
-
-                    bitmap = Bitmap.createBitmap(
-                        screenWidth + rowPadding / pixelStride,
-                        screenHeight,
-                        Bitmap.Config.ARGB_8888
-                    )
-                    bitmap.copyPixelsFromBuffer(buffer)
-
-                    // Crop to exact screen dimensions
-                    cropped = Bitmap.createBitmap(bitmap, 0, 0, screenWidth, screenHeight)
-
-                    // Compress to JPEG for multimodal transmission
-                    val outStream = ByteArrayOutputStream()
-                    val compressedOk = cropped.compress(Bitmap.CompressFormat.JPEG, 85, outStream)
-                    val byteArray = outStream.toByteArray()
-                    if (!compressedOk || byteArray.isEmpty()) {
-                        return@withContext Result.failure(IllegalStateException("Captured screen frame could not be encoded."))
-                    }
-
-                    Log.i(TAG, "[ScreenCapture] Screenshot captured successfully: ${byteArray.size} bytes encoded")
-                    Result.success(Base64.encodeToString(byteArray, Base64.NO_WRAP))
                 } finally {
-                    if (cropped != null && cropped != bitmap && !cropped.isRecycled) {
-                        cropped.recycle()
-                    }
-                    if (bitmap != null && !bitmap.isRecycled) {
-                        bitmap.recycle()
-                    }
-                    acquiredImage.close()
+                    if (cropped != null && cropped != bitmap && !cropped.isRecycled) cropped.recycle()
+                    if (bitmap != null && !bitmap.isRecycled) bitmap.recycle()
                 }
-            } else {
-                Log.e(TAG, "[ScreenCapture] No image frame acquired from ImageReader after 6 attempts")
-                Result.failure(IllegalStateException("No screen frame was produced before capture timed out. Please try again."))
             }
-        } catch (e: SecurityException) {
-            Log.e(TAG, "[ScreenCapture] SecurityException during screen capture: ${e.message}", e)
-            Result.failure(SecurityException("Screen capture permission denied or revoked by Android (${e.localizedMessage ?: "SecurityException"})."))
-        } catch (e: IllegalStateException) {
-            Log.e(TAG, "[ScreenCapture] IllegalStateException during screen capture: ${e.message}", e)
-            Result.failure(IllegalStateException("Screen capture session error: ${e.localizedMessage ?: "IllegalStateException"}"))
         } catch (e: Exception) {
-            Log.e(TAG, "[ScreenCapture] Unexpected exception during screen capture: ${e.message}", e)
+            Log.e(TAG, "[Session] Frame capture failed: ${e.message}", e)
             Result.failure(IllegalStateException("Screen capture failed: ${e.localizedMessage ?: e.javaClass.simpleName}"))
-        } finally {
-            Log.d(TAG, "[ScreenCapture] Cleaning up capture resources...")
-            try {
-                virtualDisplay?.release()
-                Log.d(TAG, "[ScreenCapture] VirtualDisplay released")
-            } catch (e: Exception) {
-                Log.w(TAG, "[ScreenCapture] Error releasing virtualDisplay: ${e.message}")
-            }
-            try {
-                imageReader?.close()
-                Log.d(TAG, "[ScreenCapture] ImageReader closed")
-            } catch (e: Exception) {
-                Log.w(TAG, "[ScreenCapture] Error closing imageReader: ${e.message}")
-            }
-            try {
-                if (projectionCallback != null) {
-                    mediaProjection?.unregisterCallback(projectionCallback)
-                }
-                mediaProjection?.stop()
-                Log.d(TAG, "[ScreenCapture] MediaProjection stopped and callback unregistered")
-            } catch (e: Exception) {
-                Log.w(TAG, "[ScreenCapture] Error stopping mediaProjection: ${e.message}")
-            } finally {
-                onCaptureActiveChanged(false)
-            }
         }
+    }
+
+    private fun releaseResources() {
+        synchronized(lock) {
+            try { latestImage?.close() } catch (_: Exception) {}
+            latestImage = null
+            try { virtualDisplay?.release() } catch (_: Exception) {}
+            virtualDisplay = null
+            try { imageReader?.close() } catch (_: Exception) {}
+            imageReader = null
+            try { imageThread?.quitSafely() } catch (_: Exception) {}
+            imageThread = null
+            imageHandler = null
+            val p = mediaProjection
+            val cb = projectionCallback
+            mediaProjection = null
+            projectionCallback = null
+            try { if (cb != null) p?.unregisterCallback(cb) } catch (_: Exception) {}
+            try { p?.stop() } catch (_: Exception) {}
+        }
+    }
+
+    fun stopSession(notify: Boolean = true) {
+        releaseResources()
+        if (notify) onCaptureActiveChanged(false)
     }
 }
