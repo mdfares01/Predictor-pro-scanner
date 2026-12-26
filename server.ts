@@ -244,6 +244,8 @@ app.post('/api/analyze', protectAnalyze, async (req: Request, res: Response) => 
   try {
     const { imageBase64, requestedPair, requestedTimeframe, requestedExpiry } = req.body || {};
     const expiry = typeof requestedExpiry === 'string' && /^\d{1,3}[smh]$/.test(requestedExpiry) ? requestedExpiry : '';
+    // Candle size the person says the chart uses (only when they chose one in the app; "Auto" sends nothing)
+    const chosenTf = typeof requestedTimeframe === 'string' && /^\d{1,3}[smh]$/.test(requestedTimeframe) ? requestedTimeframe : '';
 
     // Validate request payload
     if (!imageBase64 || typeof imageBase64 !== 'string' || imageBase64.trim().length < 50) {
@@ -291,7 +293,7 @@ CRITICAL INTEGRITY INSTRUCTIONS:
 5. CALIBRATED CONFIDENCE: Set confidence score between 50% and 78%. This reflects visual assessment clarity, NEVER a probability of winning or financial guarantee. Never output 100%, 90%, or promise profit.
 6. UNCERTAINTIES & RISKS: Explicitly list missing or conflicting evidence in the uncertainty field, and 2 market risks in the risks field.
 7. Language: Output text strictly in ${isBn ? 'Bangla (বাংলা)' : 'English'}.
-8. PAIR, TIMEFRAME AND MARKET TYPE: Read them ONLY from text visible on the screen (the asset name near the top of the chart, e.g. "USD/BDT", "EUR/USD (OTC)", and the chart timeframe or candle size, e.g. "M1", "1m", "5m"). Copy the pair exactly as written. If the pair or timeframe is not readable, output "${UNKNOWN_LABEL}" for it and say so in the uncertainty list; NEVER guess or default to a popular pair. Set marketType to "OTC" if the label says OTC, "REGULAR" if a readable pair has no OTC marking, otherwise "UNKNOWN". If the pair is "${UNKNOWN_LABEL}", the risk level must be at least "MEDIUM".
+8. PAIR, TIMEFRAME AND MARKET TYPE: Read them ONLY from text visible on the screen (the asset name near the top of the chart, e.g. "USD/BDT", "EUR/USD (OTC)", and the chart timeframe or candle size, e.g. "M1", "1m", "5m"). Copy the pair exactly as written. If the pair or timeframe is not readable, output "${UNKNOWN_LABEL}" for it and say so in the uncertainty list; NEVER guess or default to a popular pair. Set marketType to "OTC" if the label says OTC, "REGULAR" if a readable pair has no OTC marking, otherwise "UNKNOWN". ${chosenTf ? `The person states that the chart candle size / timeframe is ${chosenTf}; use that as the timeframe.` : ''} If the pair is "${UNKNOWN_LABEL}", the risk level must be at least "MEDIUM".
 9. PATTERN CHECKLIST (classic price-action concepts; only report what is clearly visible, never guess):
    - Trend context first: is price making higher highs/lows, lower highs/lows, or ranging? A pattern against the prevailing trend needs extra confirmation.
    - Single-candle signals: hammer / pin bar (long wick, small body at one end), shooting star, doji (tiny body = indecision), marubozu (almost no wicks = strong momentum).
@@ -499,6 +501,8 @@ CRITICAL INTEGRITY INSTRUCTIONS:
     if (!parsedResult.keyReason) {
       parsedResult.keyReason = parsedResult.reasoning || '';
     }
+
+    if (chosenTf) parsedResult.timeframe = chosenTf; // the person's explicit choice wins over what the model read
 
     // Optional independent check against real candles (regular forex pairs only; needs TWELVE_DATA_API_KEY)
     const dataKey = (process.env.TWELVE_DATA_API_KEY || '').trim();
