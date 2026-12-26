@@ -66,8 +66,20 @@ function protectAnalyze(req: Request, res: Response, next: () => void) {
 
 
 // Accept the usual name and the "Default_Gemini_Key" name that Google AI Studio / Render setups often use.
+// Dashboard variable names are easy to mistype, so a key is recognised by its prefix as well as its name:
+// Google keys start with "AIza", OpenRouter keys with "sk-or-".
+const KEY_VAR_NAMES = ['GEMINI_API_KEY', 'Default_Gemini_Key', 'Gemini_API_ey', 'Gemini_API_Key', 'Free_model_api', 'OPENROUTER_API_KEY'];
+
+function findKeyByPrefix(prefix: RegExp): string {
+  for (const name of KEY_VAR_NAMES) {
+    const v = cleanKey(process.env[name]);
+    if (v && prefix.test(v)) return v;
+  }
+  return '';
+}
+
 function getGeminiKey(): string {
-  return cleanKey(process.env.GEMINI_API_KEY || process.env.Default_Gemini_Key);
+  return findKeyByPrefix(/^AIza/) || cleanKey(process.env.GEMINI_API_KEY || process.env.Default_Gemini_Key);
 }
 
 // --- Backup AI providers (used only when every Gemini model failed) ---
@@ -194,7 +206,7 @@ function getBackupProviders(): BackupProvider[] {
     });
   };
 
-  const openrouterKey = cleanKey(process.env.OPENROUTER_API_KEY);
+  const openrouterKey = findKeyByPrefix(/^sk-or-/) || cleanKey(process.env.OPENROUTER_API_KEY);
   if (openrouterKey) {
     // "openrouter/free" is a free router that picks a free model able to read images.
     addOpenAICompatible('openrouter', 'https://openrouter.ai/api/v1', openrouterKey, process.env.OPENROUTER_MODEL || 'openrouter/free', false);
