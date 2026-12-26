@@ -21,6 +21,9 @@ class ScannerRepository(
         private const val KEY_EXPIRY = "trade_expiry"
         val EXPIRY_OPTIONS = listOf("1m", "2m", "3m", "5m", "15m")
         const val DEFAULT_EXPIRY = "2m"
+        private const val KEY_TIMEFRAME = "chart_timeframe"
+        const val TIMEFRAME_AUTO = "Auto"
+        val TIMEFRAME_OPTIONS = listOf(TIMEFRAME_AUTO, "15s", "30s", "1m", "5m", "15m")
         private const val KEY_HISTORY = "scan_history_json"
         private const val MAX_HISTORY = 150
         private val historyJson = Json { ignoreUnknownKeys = true }
@@ -57,6 +60,7 @@ class ScannerRepository(
         if (prefs == null) {
             prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             prefs?.getString(KEY_EXPIRY, null)?.takeIf { it in EXPIRY_OPTIONS }?.let { _expiry.value = it }
+            prefs?.getString(KEY_TIMEFRAME, null)?.takeIf { it in TIMEFRAME_OPTIONS }?.let { _timeframe.value = it }
             prefs?.getString(KEY_LANGUAGE, null)?.takeIf { it == "en" || it == "bn" }?.let {
                 _language.value = it
             }
@@ -90,6 +94,15 @@ class ScannerRepository(
     }
 
     fun isBackendConfigured(): Boolean = apiService.isConfigured()
+
+    private val _timeframe = MutableStateFlow(TIMEFRAME_AUTO)
+    val timeframe: StateFlow<String> = _timeframe.asStateFlow()
+
+    fun setTimeframe(value: String) {
+        val safe = if (value in TIMEFRAME_OPTIONS) value else TIMEFRAME_AUTO
+        _timeframe.value = safe
+        prefs?.edit()?.putString(KEY_TIMEFRAME, safe)?.apply()
+    }
 
     private val _expiry = MutableStateFlow(DEFAULT_EXPIRY)
     val expiry: StateFlow<String> = _expiry.asStateFlow()
@@ -131,7 +144,7 @@ class ScannerRepository(
             return Result.failure(IOException(configError))
         }
 
-        val result = apiService.analyzeChart(base64Image, language, _expiry.value)
+        val result = apiService.analyzeChart(base64Image, language, _expiry.value, _timeframe.value.takeIf { it != TIMEFRAME_AUTO } ?: "")
         if (result.isSuccess) {
             val scan = result.getOrThrow()
             _recentScans.value = (listOf(scan) + _recentScans.value).take(MAX_HISTORY)

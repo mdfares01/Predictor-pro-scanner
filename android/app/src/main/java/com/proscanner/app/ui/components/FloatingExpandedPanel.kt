@@ -61,6 +61,9 @@ fun FloatingPanelOverlayContent(
     selectedExpiry: String,
     expiryOptions: List<String>,
     onExpirySelected: (String) -> Unit,
+    selectedTimeframe: String,
+    timeframeOptions: List<String>,
+    onTimeframeSelected: (String) -> Unit,
     isScanning: Boolean,
     scanResult: ScanResult?,
     onOutcome: (String) -> Unit,
@@ -209,6 +212,46 @@ fun FloatingPanelOverlayContent(
                                 RoundedCornerShape(10.dp)
                             )
                             .clickable(enabled = !isScanning) { onExpirySelected(option) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = option,
+                            color = if (selected) NeonGreen else TextSecondary,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Chart candle size (timeframe): "Auto" lets the AI read it, which often fails on Quotex
+            Text(
+                text = "Chart candle size (Auto = AI reads it)",
+                color = TextMuted,
+                fontSize = 10.sp,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                timeframeOptions.forEach { option ->
+                    val selected = option == selectedTimeframe
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (selected) NeonGreen.copy(alpha = 0.18f) else Color.Transparent)
+                            .border(
+                                1.dp,
+                                if (selected) NeonGreen else TextMuted.copy(alpha = 0.5f),
+                                RoundedCornerShape(10.dp)
+                            )
+                            .clickable(enabled = !isScanning) { onTimeframeSelected(option) },
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
