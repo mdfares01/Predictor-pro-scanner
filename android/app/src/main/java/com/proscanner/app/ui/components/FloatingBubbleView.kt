@@ -41,10 +41,11 @@ fun FloatingBubbleOverlayContent(
     onBubbleClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // No clickable here on purpose: a Compose click handler would consume every touch and the
+    // service's own drag/tap listener (which opens the panel on a tap) would never see the drag.
     Box(
         modifier = modifier
             .clip(CircleShape)
-            .clickable { onBubbleClick() }
             .padding(4.dp),
         contentAlignment = Alignment.Center
     ) {
