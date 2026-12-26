@@ -91,4 +91,5 @@
     <string name="error_unknown_title">অপ্রত্যাশিত ত্রুটি</string>
     <string name="error_unknown_desc">স্ক্যানার সার্ভিস চালু করতে সমস্যা হয়েছে। অনুগ্রহ করে অনুমতি যাচাই করে আবার চেষ্টা করুন।</string>
     <string name="retry">পুনরায় চেষ্টা করুন</string>
+    <string name="notification_stop">স্ক্যানার বন্ধ করুন</string>
 </resources>

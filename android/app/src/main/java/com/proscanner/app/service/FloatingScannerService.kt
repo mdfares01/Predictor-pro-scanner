@@ -788,7 +788,16 @@ class FloatingScannerService : Service(), LifecycleOwner, SavedStateRegistryOwne
             PendingIntent.FLAG_IMMUTABLE
         )
 
+        // "Stop" button in the notification: closes the bubble, panel and screen capture from anywhere (even over Quotex)
+        val stopIntent = PendingIntent.getService(
+            this,
+            1,
+            Intent(this, FloatingScannerService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
         return NotificationCompat.Builder(this, CHANNEL_ID)
+            .addAction(R.drawable.ic_notification, getString(R.string.notification_stop), stopIntent)
             .setContentTitle(if (isCapturing) "Screen capture active" else "Floating PRO Scanner is Active")
             .setContentText(contentText)
             .setSmallIcon(R.drawable.ic_notification)

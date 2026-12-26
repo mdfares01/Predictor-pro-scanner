@@ -91,4 +91,5 @@
     <string name="error_unknown_title">Unexpected Error</string>
     <string name="error_unknown_desc">Failed to start scanner service. Please verify permissions and try again.</string>
     <string name="retry">Retry</string>
+    <string name="notification_stop">Stop scanner</string>
 </resources>
