@@ -67,7 +67,7 @@ function protectAnalyze(req: Request, res: Response, next: () => void) {
 
 // Accept the usual name and the "Default_Gemini_Key" name that Google AI Studio / Render setups often use.
 function getGeminiKey(): string {
-  return (process.env.GEMINI_API_KEY || process.env.Default_Gemini_Key || '').trim();
+  return cleanKey(process.env.GEMINI_API_KEY || process.env.Default_Gemini_Key);
 }
 
 // --- Backup AI providers (used only when every Gemini model failed) ---
@@ -118,6 +118,11 @@ function normalizeResult(raw: any, pair: string, timeframe: string, expiry = '')
 }
 
 type BackupProvider = { name: string; run: (base64: string, prompt: string) => Promise<any> };
+
+// Keys pasted into dashboards often carry spaces, newlines or quotes; strip them.
+function cleanKey(v?: string): string {
+  return String(v || '').trim().replace(/^["']+|["']+$/g, '').trim();
+}
 
 function getBackupProviders(): BackupProvider[] {
   const providers: BackupProvider[] = [];
@@ -189,13 +194,13 @@ function getBackupProviders(): BackupProvider[] {
     });
   };
 
-  const openrouterKey = process.env.OPENROUTER_API_KEY;
+  const openrouterKey = cleanKey(process.env.OPENROUTER_API_KEY);
   if (openrouterKey) {
     // "openrouter/free" is a free router that picks a free model able to read images.
     addOpenAICompatible('openrouter', 'https://openrouter.ai/api/v1', openrouterKey, process.env.OPENROUTER_MODEL || 'openrouter/free', false);
   }
 
-  const openaiKey = process.env.OPENAI_API_KEY;
+  const openaiKey = cleanKey(process.env.OPENAI_API_KEY);
   const openaiModel = process.env.OPENAI_MODEL;
   if (openaiKey && openaiModel) {
     const base = process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1';
@@ -385,6 +390,7 @@ CRITICAL INTEGRITY INSTRUCTIONS:
 
     let parsedResult: any = null;
     let usedModel = 'gemini-3.5-flash-lite';
+    const failures: string[] = [];
 
     for (const candidate of ai ? candidateModels : []) {
       try {
@@ -434,6 +440,7 @@ CRITICAL INTEGRITY INSTRUCTIONS:
         }
       } catch (err: any) {
         console.warn(`Vision model ${candidate.name} fallback trigger:`, err?.message || err);
+        failures.push(String(err?.message || err));
       }
     }
 
@@ -447,16 +454,24 @@ CRITICAL INTEGRITY INSTRUCTIONS:
           break;
         } catch (err: any) {
           console.warn(`Backup provider ${provider.name} failed:`, err?.message || err);
+          failures.push(String(err?.message || err));
         }
       }
     }
 
     if (!parsedResult) {
       console.warn('All vision models unavailable; returning an error instead of an invented result');
+      // If every provider rejected our credentials, say so: retrying will never help.
+      const authRe = /\b(401|403)\b|PERMISSION_DENIED|UNAUTHENTICATED|API key not valid|invalid api key/i;
+      const allAuth = failures.length > 0 && failures.every((f) => authRe.test(f));
       res.status(503).json({
-        error: isBn
-          ? 'এআই সার্ভিস এই মুহূর্তে ব্যস্ত বা অনুপলব্ধ। কয়েক সেকেন্ড পর আবার স্ক্যান করুন।'
-          : 'The AI service is busy or unavailable right now. Please scan again in a few seconds.',
+        error: allAuth
+          ? isBn
+            ? 'সার্ভারের এআই কি-গুলো প্রোভাইডাররা গ্রহণ করছে না (অবৈধ বা অনুমতিহীন)। রিট্রাই করে লাভ নেই; সার্ভারে নতুন API কি বসাতে হবে।'
+            : 'The AI providers are rejecting the server API keys (invalid or not permitted). Retrying will not help: replace the keys on the server.'
+          : isBn
+            ? 'এআই সার্ভিস এই মুহূর্তে ব্যস্ত বা অনুপলব্ধ। কয়েক সেকেন্ড পর আবার স্ক্যান করুন।'
+            : 'The AI service is busy or unavailable right now. Please scan again in a few seconds.',
       });
       return;
     }
