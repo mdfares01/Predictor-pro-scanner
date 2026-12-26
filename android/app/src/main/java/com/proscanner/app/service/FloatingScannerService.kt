@@ -283,8 +283,11 @@ class FloatingScannerService : Service(), LifecycleOwner, SavedStateRegistryOwne
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = 24
-            y = (screenHeight * 0.35f).toInt()
+            // Restore the spot where the user last dropped the bubble (anywhere on screen)
+            val saved = getSharedPreferences("overlay_prefs", MODE_PRIVATE)
+            val bubbleDimPx = (72 * metrics.density).toInt()
+            x = saved.getInt("bubble_x", 24).coerceIn(0, (screenWidth - bubbleDimPx).coerceAtLeast(0))
+            y = saved.getInt("bubble_y", (screenHeight * 0.35f).toInt()).coerceIn(0, (screenHeight - bubbleDimPx).coerceAtLeast(0))
         }
 
         // 2. Expanded Panel Layout Params: Constrained width (max 380dp) with FLAG_LAYOUT_IN_SCREEN
@@ -415,14 +418,14 @@ class FloatingScannerService : Service(), LifecycleOwner, SavedStateRegistryOwne
                             v.performClick()
                             expandPanel()
                         } else if (isDragging) {
-                            snapBubbleToEdge(v.width)
+                            saveBubblePosition()   // stays exactly where the user dropped it
                         }
                         isDragging = false
                         return true
                     }
                     MotionEvent.ACTION_CANCEL -> {
                         if (isDragging) {
-                            snapBubbleToEdge(v.width)
+                            saveBubblePosition()
                         }
                         isDragging = false
                         return true
@@ -435,22 +438,14 @@ class FloatingScannerService : Service(), LifecycleOwner, SavedStateRegistryOwne
         return composeView
     }
 
-    private fun snapBubbleToEdge(bubbleWidth: Int) {
-        val metrics = resources.displayMetrics
-        val screenWidth = metrics.widthPixels
-        val middle = screenWidth / 2
-        val finalWidth = if (bubbleWidth > 0) bubbleWidth else (64 * metrics.density).toInt()
-        bubbleParams.x = if (bubbleParams.x + (finalWidth / 2) < middle) {
-            16
-        } else {
-            (screenWidth - finalWidth - 16).coerceAtLeast(0)
-        }
+    private fun saveBubblePosition() {
         try {
-            if (bubbleView?.isAttachedToWindow == true) {
-                windowManager.updateViewLayout(bubbleView, bubbleParams)
-            }
+            getSharedPreferences("overlay_prefs", MODE_PRIVATE).edit()
+                .putInt("bubble_x", bubbleParams.x)
+                .putInt("bubble_y", bubbleParams.y)
+                .apply()
         } catch (e: Exception) {
-            Log.e(TAG, "[Overlay] Error snapping bubble to screen edge: ${e.message}")
+            Log.w(TAG, "Could not save bubble position: ${e.message}")
         }
     }
 

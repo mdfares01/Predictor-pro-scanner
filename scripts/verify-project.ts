@@ -185,8 +185,8 @@ async function runVerification() {
     );
     assert(
       serviceContent.includes('touchSlop') &&
-      serviceContent.includes('snapBubbleToEdge'),
-      'Floating bubble uses touchSlop and snaps to edge on release',
+      serviceContent.includes('saveBubblePosition'),
+      'Floating bubble uses touchSlop and keeps the dropped position',
       'Overlay Interaction',
       'Accurate drag vs tap detection on different screen densities'
     );
@@ -419,8 +419,8 @@ async function runVerification() {
       'Ensures outside touches pass directly to underlying apps without border interference'
     );
     assert(
-      serviceContent.includes('snapBubbleToEdge'),
-      'Bubble auto-snaps to screen edges on drag release',
+      serviceContent.includes('saveBubblePosition') && !serviceContent.includes('snapBubbleToEdge'),
+      'Bubble stays where dropped (free placement, position remembered)',
       'Overlay Interaction',
       'Provides intuitive edge magnetic parking'
     );
